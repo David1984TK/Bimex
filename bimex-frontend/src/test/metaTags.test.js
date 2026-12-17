@@ -14,8 +14,10 @@ describe("Bimex metadata", () => {
     expect(html).toContain('property="og:title" content="Bimex — Crowdfunding de Impacto Social"');
     expect(html).toContain('property="og:image" content="https://bimex-frontend.vercel.app/og-image.png"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
+    expect(html).toContain('<link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin');
     expect(html).toContain('<link rel="icon" href="/favicon.ico" sizes="any"');
     expect(html).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml"');
+    expect(readFileSync("src/index.css", "utf8")).not.toContain("fonts.googleapis.com");
   });
 
   it("builds and applies project-specific social metadata", () => {

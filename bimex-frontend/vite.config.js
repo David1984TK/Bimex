@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
-        includeAssets: ['favicon.ico', 'favicon.svg', 'og-image.png'],
+        includeAssets: ['favicon.ico', 'favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png'],
         manifest: {
           name: 'Bimex — Crowdfunding de Impacto Social',
           short_name: 'Bimex',
@@ -48,7 +48,7 @@ export default defineConfig(({ mode }) => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           navigateFallback: '/index.html',
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
+          globPatterns: ['**/*.{js,css,html,ico,svg,json}'],
           runtimeCaching: [
             {
               urlPattern: ({ request, url }) => request.method === 'GET' && url.origin === self.location.origin,

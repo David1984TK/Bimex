@@ -1,4 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter-latin-variable.woff2') format('woff2');
+}
 
 /* ─── VARIABLES ─────────────────────────────────────────────── */
 :root {
@@ -455,12 +461,18 @@ label {
   display: flex;
   justify-content: center;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0;
 }
 .landing-stats-item {
   text-align: center;
-  padding: 0 40px;
+  padding: 0 16px;
+  min-width: 0;
+}
+.landing-stats-value {
+  font-size: clamp(0.8rem, 3.5vw, 1.5rem);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .landing-cetes-row {
   max-width: 900px;
@@ -480,6 +492,8 @@ label {
   overflow-x: hidden;
   width: 100%;
 }
+
+.app-main { min-height: calc(100vh - 60px); }
 
 /* ─── DETAIL PAGE ─────────────────────────────────────────────── */
 .detail-page {

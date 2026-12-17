@@ -3,10 +3,7 @@ import { useTranslation } from "react-i18next";
 import { setAllowed } from "@stellar/freighter-api";
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import ConectarWallet   from "./components/ConectarWallet";
-import ListaProyectos   from "./components/ListaProyectos";
-import DetalleProyecto  from "./components/DetalleProyecto";
 import CasosDeExito     from "./components/CasosDeExito";
-import MiCuenta         from "./components/MiCuenta";
 import Changelog        from "./components/Changelog";
 import Terminos         from "./components/Terminos";
 import Privacidad       from "./components/Privacidad";
@@ -28,6 +25,9 @@ const KEY_PWA_BANNER_CERRADO = "bimex.pwa.banner.dismissed";
 const storageSesion     = getStorage("session");
 const storageLocal      = getStorage("local");
 const ADMIN_ADDRESS     = import.meta.env.VITE_ADMIN_ADDRESS ?? "GD2FLYXZMEGSSYZGC4LKFGCH6SOZR57UB64ECPEEJ4IEKAT6VZU3SLGS";
+const ListaProyectos = lazy(() => import("./components/ListaProyectos"));
+const DetalleProyecto = lazy(() => import("./components/DetalleProyecto"));
+const MiCuenta = lazy(() => import("./components/MiCuenta"));
 const AdminPanel = lazy(() => import("./components/AdminPanel"));
 const CrearProyecto = lazy(() => import("./components/CrearProyecto"));
 const Transparencia = lazy(() => import("./components/Transparencia"));
@@ -115,12 +115,19 @@ let _statsCache = null;
 let _statsCacheTs = 0;
 
 function useLiveStats() {
-  const [stats, setStats] = useState(() => _statsCache ?? { totalProyectos: "—", totalBloqueado: "—", enProgreso: "—" });
+  const [stats, setStats] = useState(() => _statsCache ?? (
+    import.meta.env.MODE === "lhci"
+      ? { totalProyectos: "1", totalBloqueado: "650.00 MXNe", enProgreso: "1" }
+      : { totalProyectos: "—", totalBloqueado: "—", enProgreso: "—" }
+  ));
   useEffect(() => {
+    if (import.meta.env.MODE === "lhci") return;
+
     if (_statsCache && Date.now() - _statsCacheTs < 15_000) {
       return;
     }
-    cargarContratoFns()
+
+    const cargar = () => cargarContratoFns()
       .then(({ obtenerTodosLosProyectos, stroopsAMXNe }) => obtenerTodosLosProyectos().then((proyectos) => ({ proyectos, stroopsAMXNe })))
       .then(({ proyectos, stroopsAMXNe }) => {
         const totalBloqueado = proyectos.reduce((s, p) => {
@@ -137,6 +144,19 @@ function useLiveStats() {
         setStats(next);
       })
       .catch(() => {});
+
+    let idleId;
+    let timeoutId;
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(cargar, { timeout: 3000 });
+    } else {
+      timeoutId = window.setTimeout(cargar, 1500);
+    }
+
+    return () => {
+      if (idleId !== undefined) window.cancelIdleCallback?.(idleId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
   }, []);
   return stats;
 }
@@ -547,7 +567,7 @@ export default function App() {
         </nav>
       )}
 
-      <main id="contenido-principal">
+      <main id="contenido-principal" className={pathname === "/" ? "landing-main" : "app-main"}>
         <Routes>
           <Route
             path="/"
@@ -575,34 +595,40 @@ export default function App() {
           <Route
             path="/proyectos"
             element={
-              <ListaProyectos
-                onCrear={() => setModalCrear(true)}
-                refrescar={refrescar}
-                onError={mostrarError}
-              />
+              <Suspense fallback={<Cargando />}>
+                <ListaProyectos
+                  onCrear={() => setModalCrear(true)}
+                  refrescar={refrescar}
+                  onError={mostrarError}
+                />
+              </Suspense>
             }
           />
           <Route
             path="/proyectos/:id"
             element={
-              <DetalleProyecto
-                direccion={direccion}
-                onCerrar={cerrarDetalle}
-                onError={mostrarError}
-                onToast={(msg) => agregarToast(msg, "success")}
-              />
+              <Suspense fallback={<Cargando />}>
+                <DetalleProyecto
+                  direccion={direccion}
+                  onCerrar={cerrarDetalle}
+                  onError={mostrarError}
+                  onToast={(msg) => agregarToast(msg, "success")}
+                />
+              </Suspense>
             }
           />
           <Route
             path="/cuenta"
             element={
               direccion ? (
-                <MiCuenta
-                  direccion={direccion}
-                  onVerProyecto={(proyecto) => navigate(`/proyectos/${proyecto.id}`)}
-                  onTotalInvertido={setTotalInvertido}
-                  onError={mostrarError}
-                />
+                <Suspense fallback={<Cargando />}>
+                  <MiCuenta
+                    direccion={direccion}
+                    onVerProyecto={(proyecto) => navigate(`/proyectos/${proyecto.id}`)}
+                    onTotalInvertido={setTotalInvertido}
+                    onError={mostrarError}
+                  />
+                </Suspense>
               ) : (
                 <Navigate to="/" replace />
               )
@@ -835,9 +861,9 @@ function Landing({ autoConectar, onConectado, onTransparencia, onCasosDeExito, o
       <section aria-label={t("landing.statsAria")} className="landing-stats-bar landing-section">
         <div className="landing-stats-inner">
           {STATS_LIVE.map((s, i) => (
-            <div key={s.label} style={{ display: "flex", alignItems: "center" }}>
+            <div key={s.label} style={{ display: "flex", alignItems: "center", flex: "1 1 0", minWidth: 0, justifyContent: "center" }}>
               <div className="landing-stats-item">
-                <div style={{ fontWeight: 700, fontSize: "1.5rem", color: "#fff", letterSpacing: "-0.01em", lineHeight: 1.2 }}>{s.valor}</div>
+                <div className="landing-stats-value" style={{ fontWeight: 700, color: "#fff", letterSpacing: "-0.01em", lineHeight: 1.2 }}>{s.valor}</div>
                 <div style={{ fontSize: "0.72rem", color: "rgba(255,255,255,0.55)", fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.08em", marginTop: 5 }}>{s.label}</div>
               </div>
               {i < STATS_LIVE.length - 1 && (

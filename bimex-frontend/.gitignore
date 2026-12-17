@@ -23,6 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+.lighthouseci
 
 # Playwright E2E
 playwright-report/

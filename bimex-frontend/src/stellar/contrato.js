@@ -14,8 +14,6 @@ import {
   nativeToScVal,
   scValToNative,
 } from "@stellar/stellar-sdk";
-import { PasskeyKit } from "passkey-kit";
-import { signWithWalletKit } from "./walletKit.js";
 import { formatearMXNe } from "../utils/formato.js";
 import { esDireccionValida, esContractIdValido } from "../utils/stellar.js";
 
@@ -61,6 +59,30 @@ const APORTACIONES_CACHE_TTL = 15_000;
 const _aportacionesCache = new Map();
 const _yieldCache = new Map();
 
+const LHCI_READ_FIXTURES = {
+  total_proyectos: 1n,
+  obtener_proyecto: {
+    dueno: "",
+    nombre: "Biblioteca comunitaria",
+    meta: 10_000_000_000n,
+    total_aportado: 6_500_000_000n,
+    yield_entregado: 0n,
+    estado: "EnProgreso",
+    timestamp_inicio: 0,
+    timestamp_vencimiento: 0,
+    tiempo_meses: 12,
+    capital_en_cetes: 0n,
+    capital_en_amm: 0n,
+    yield_cetes_acumulado: 0n,
+    yield_amm_acumulado: 0n,
+    doc_cid: "",
+    motivo_rechazo: "",
+  },
+  calcular_yield_detallado: { cetes: 0n, amm: 0n, total: 0n },
+  calcular_yield: 0n,
+  obtener_aportacion: { cantidad: 0n },
+};
+
 export function invalidarCacheAportaciones() {
   _aportacionesCache.clear();
   _yieldCache.clear();
@@ -77,11 +99,29 @@ const servidor = new rpc.Server(CONFIG.RPC_URL, { allowHttp: false });
 // Cuenta ficticia para simulaciones de lectura (no necesita existir en la red)
 const CUENTA_DUMMY = Keypair.random().publicKey();
 
-export const passkeyKit = new PasskeyKit({
-  rpcUrl: CONFIG.RPC_URL,
-  networkPassphrase: CONFIG.NETWORK_PASSPHRASE,
-  walletWasmHash: import.meta.env.VITE_PASSKEY_WASM_HASH,
-});
+let passkeyKitPromise;
+
+function cargarPasskeyKit() {
+  if (!passkeyKitPromise) {
+    passkeyKitPromise = import("passkey-kit").then(({ PasskeyKit }) => new PasskeyKit({
+      rpcUrl: CONFIG.RPC_URL,
+      networkPassphrase: CONFIG.NETWORK_PASSPHRASE,
+      walletWasmHash: import.meta.env.VITE_PASSKEY_WASM_HASH,
+    }));
+  }
+  return passkeyKitPromise;
+}
+
+export const passkeyKit = {
+  connectWallet: (...args) => cargarPasskeyKit().then((kit) => kit.connectWallet(...args)),
+  createWallet: (...args) => cargarPasskeyKit().then((kit) => kit.createWallet(...args)),
+  sign: (...args) => cargarPasskeyKit().then((kit) => kit.sign(...args)),
+};
+
+async function firmarConWalletKit(tx, direccion) {
+  const { signWithWalletKit } = await import("./walletKit.js");
+  return signWithWalletKit(tx, direccion);
+}
 
 // Enviar TX vía Launchtube (gas sponsor)
 async function enviarPorLaunchtube(txXdrBase64) {
@@ -111,6 +151,13 @@ function dirAScVal(direccion) {
 }
 
 async function simularLectura(metodo, args = []) {
+  if (import.meta.env.MODE === "lhci") {
+    if (!Object.hasOwn(LHCI_READ_FIXTURES, metodo)) {
+      throw new Error(`Lighthouse fixture is missing for '${metodo}'.`);
+    }
+    return LHCI_READ_FIXTURES[metodo];
+  }
+
   const contrato = new Contract(CONFIG.CONTRACT_ID);
   let cuentaInfo;
   try {
@@ -176,7 +223,7 @@ async function firmarYEnviar(txPreparada, cuentaPublica) {
       throw new Error(`Launchtube rechazó la transacción: ${err.message}`, { cause: err });
     }
   } else {
-    const signedTxXdr = await signWithWalletKit(txPreparada, cuentaPublica);
+    const signedTxXdr = await firmarConWalletKit(txPreparada, cuentaPublica);
 
     if (!signedTxXdr) {
       throw new Error("Wallet no devolvió una transacción firmada.");
@@ -661,7 +708,7 @@ export async function crearTrustlineMXNe(direccion) {
     .setTimeout(300)
     .build();
 
-  const signedTxXdr = await signWithWalletKit(tx, direccion);
+  const signedTxXdr = await firmarConWalletKit(tx, direccion);
 
   if (!signedTxXdr) {
     throw new Error("Wallet no devolvió una transacción firmada.");
