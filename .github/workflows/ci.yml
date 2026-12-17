@@ -96,6 +96,27 @@ jobs:
           VITE_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
       - name: Bundle size budget
         run: cd bimex-frontend && npm run check-size
+      - name: Set up Node for Lighthouse CI
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.19.0'
+      - name: Build Lighthouse fixture
+        run: cd bimex-frontend && npm run build:lhci
+        env:
+          VITE_CONTRACT_ID: PLACEHOLDER_CONTRACT_ID
+          VITE_RPC_URL: https://soroban-testnet.stellar.org
+          VITE_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
+      - name: Set up Chrome
+        uses: browser-actions/setup-chrome@v1
+      - name: Run Lighthouse CI
+        run: cd bimex-frontend && npm run lhci
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: lighthouse-ci-reports
+          path: bimex-frontend/.lighthouseci/
+          if-no-files-found: warn
 
   indexer:
     name: Indexer Node.js

@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:lhci": "vite build --mode lhci",
     "build:staging": "vite build --mode staging",
     "analyze": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "lhci": "lhci autorun",
     "test": "vitest",
     "test:run": "vitest run",
     "coverage": "vitest run --coverage",
@@ -58,6 +60,7 @@
   "devDependencies": {
     "@axe-core/react": "^4.13.0",
     "@eslint/js": "^10.0.1",
+    "@lhci/cli": "0.17.0",
     "@playwright/test": "^1.63.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",

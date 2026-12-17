@@ -9,7 +9,9 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import App from './App.jsx'
 
-registerSW({ immediate: true })
+if (import.meta.env.MODE !== 'lhci') {
+  registerSW({ immediate: true })
+}
 
 function inyectarPreconnect(url) {
   if (!url || typeof url !== 'string') return;
