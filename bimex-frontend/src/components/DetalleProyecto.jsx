@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router";
 import { crearThrottle } from "../utils/throttle.js";
 import { parsearError } from "../utils/errores.js";
 import useFocusTrap from "../hooks/useFocusTrap.js";
+import { usePlazoVencido } from "../hooks/usePlazoVencido.js";
 import { QRCodeSVG } from "qrcode.react";
 import {
   contribuir as contribuirContrato,
@@ -181,15 +182,8 @@ export default function DetalleProyecto({ direccion, onCerrar, onError, onToast 
   const esAbandonado = estado === "Abandonado";
   const aceptaFondos = estado === "EtapaInicial" || estado === "EnProgreso";
 
-  const [ahora, setAhora] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setAhora(Math.floor(Date.now() / 1000));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
   const tsVencimiento = proyecto.timestamp_vencimiento ?? 0;
-  const plazoVencido  = tsVencimiento > 0 && ahora >= tsVencimiento;
+  const plazoVencido  = usePlazoVencido(tsVencimiento);
   const fechaVencimiento = tsVencimiento > 0
     ? new Date(tsVencimiento * 1000).toLocaleDateString("es-MX", { year: "numeric", month: "short", day: "numeric" })
     : null;
