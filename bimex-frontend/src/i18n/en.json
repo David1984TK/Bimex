@@ -798,7 +798,10 @@
   "comun": {
     "faucetTitle": "Get 100 test MXNe (testnet only)",
     "cerrarToastAria": "Dismiss notification",
-    "volver": "← Back"
+    "volver": "← Back",
+    "cargando": "Loading...",
+    "errorCarga": "This section could not be loaded. Check your connection and try again.",
+    "recargar": "Reload"
   },
   "avisosLegalesMexico": {
     "title": "Legal Notices — Mexican Regulatory Framework",
