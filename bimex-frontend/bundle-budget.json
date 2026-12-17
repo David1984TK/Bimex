@@ -1,0 +1,13 @@
+{
+  "$comment": "Presupuesto de bundle (#486), en KiB gzip (1 KiB = 1024 B), medido con scripts/check-bundle-size.mjs. Si un PR lo excede a propósito, ajusta el valor aquí y justifícalo.",
+  "initial": {
+    "maxGzipKiB": 175
+  },
+  "chunks": {
+    "index": 75,
+    "react-vendor": 76,
+    "polyfills": 11,
+    "stellar-vendor": 690
+  },
+  "forbiddenInitial": ["stellar-vendor", "contrato"]
+}

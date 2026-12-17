@@ -1,17 +1,8 @@
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { setAllowed } from "@stellar/freighter-api";
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import ConectarWallet   from "./components/ConectarWallet";
-import ListaProyectos   from "./components/ListaProyectos";
-import DetalleProyecto  from "./components/DetalleProyecto";
-import CasosDeExito     from "./components/CasosDeExito";
-import MiCuenta         from "./components/MiCuenta";
-import Changelog        from "./components/Changelog";
-import Terminos         from "./components/Terminos";
-import Privacidad       from "./components/Privacidad";
-import AvisosLegalesMexico from "./components/AvisosLegalesMexico";
-import OnboardingTour from "./components/OnboardingTour";
+import LimiteErrorCarga from "./components/LimiteErrorCarga";
 import SimuladorImpacto from "./components/SimuladorImpacto";
 import AuditoriaBadge from "./components/AuditoriaBadge";
 import { shouldShowTour } from "./utils/onboardingUtils";
@@ -28,6 +19,15 @@ const KEY_PWA_BANNER_CERRADO = "bimex.pwa.banner.dismissed";
 const storageSesion     = getStorage("session");
 const storageLocal      = getStorage("local");
 const ADMIN_ADDRESS     = import.meta.env.VITE_ADMIN_ADDRESS ?? "GD2FLYXZMEGSSYZGC4LKFGCH6SOZR57UB64ECPEEJ4IEKAT6VZU3SLGS";
+const ListaProyectos = lazy(() => import("./components/ListaProyectos"));
+const DetalleProyecto = lazy(() => import("./components/DetalleProyecto"));
+const MiCuenta = lazy(() => import("./components/MiCuenta"));
+const CasosDeExito = lazy(() => import("./components/CasosDeExito"));
+const Changelog = lazy(() => import("./components/Changelog"));
+const Terminos = lazy(() => import("./components/Terminos"));
+const Privacidad = lazy(() => import("./components/Privacidad"));
+const AvisosLegalesMexico = lazy(() => import("./components/AvisosLegalesMexico"));
+const OnboardingTour = lazy(() => import("./components/OnboardingTour"));
 const AdminPanel = lazy(() => import("./components/AdminPanel"));
 const CrearProyecto = lazy(() => import("./components/CrearProyecto"));
 const Transparencia = lazy(() => import("./components/Transparencia"));
@@ -51,10 +51,24 @@ function leerAutoConectarInicial() {
 }
 
 function Cargando({ inline = false }) {
+  const { t } = useTranslation();
   return (
     <div className={inline ? "spinner-inline-wrapper" : "spinner-global"} aria-live="polite" aria-busy="true">
       <span className="spinner-global-dot" aria-hidden="true" />
-      <span>Cargando...</span>
+      <span>{t("comun.cargando")}</span>
+    </div>
+  );
+}
+
+// Fallback de LimiteErrorCarga: el chunk de una ruta lazy no se pudo descargar
+function ErrorCarga() {
+  const { t } = useTranslation();
+  return (
+    <div className="spinner-global" role="alert">
+      <span>{t("comun.errorCarga")}</span>
+      <button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>
+        {t("comun.recargar")}
+      </button>
     </div>
   );
 }
@@ -348,8 +362,10 @@ export default function App() {
   async function cerrarSesionWallet() {
     setCerrandoSesion(true);
     try {
+      // Import diferido (#486): @stellar/freighter-api solo se necesita al cerrar sesión.
+      // Va dentro del race para que el timeout cubra también la descarga del chunk.
       await Promise.race([
-        setAllowed(false),
+        import("@stellar/freighter-api").then(({ setAllowed }) => setAllowed(false)),
         new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000)),
       ]);
     } catch (err) {
@@ -429,7 +445,13 @@ export default function App() {
     <div>
       <ScrollToTop />
       <ToastContainer toasts={toasts} onRemove={quitarToast} />
-      <OnboardingTour isActive={tourActivo} onComplete={() => setTourActivo(false)} />
+      {tourActivo && (
+        <LimiteErrorCarga fallback={null}>
+          <Suspense fallback={null}>
+            <OnboardingTour isActive={tourActivo} onComplete={() => setTourActivo(false)} />
+          </Suspense>
+        </LimiteErrorCarga>
+      )}
       <PwaInstallBanner
         visible={mostrarBannerPwa}
         onInstall={instalarPwa}
@@ -548,98 +570,106 @@ export default function App() {
       )}
 
       <main id="contenido-principal">
-        <Routes>
-          <Route
-            path="/"
-            element={
-              direccion ? (
-                <Navigate to="/proyectos" replace />
-              ) : (
-                <Landing
-                  autoConectar={autoConectar}
-                  onConectado={manejarConectado}
-                  onTransparencia={() => navigate("/transparencia")}
-                  onCasosDeExito={() => navigate("/impacto")}
-                  onChangelog={() => navigate("/novedades")}
-                  onTerminos={() => navigate("/terminos")}
-                  onPrivacidad={() => navigate("/privacidad")}
-                  onAvisosLegalesMexico={() => navigate("/avisos-legales-mexico")}
-                  tema={tema}
-                  setTema={setTema}
-                  onInstallPwa={instalarPwa}
-                  installReady={Boolean(installPromptEvent)}
-                />
-              )
-            }
-          />
-          <Route
-            path="/proyectos"
-            element={
-              <ListaProyectos
-                onCrear={() => setModalCrear(true)}
-                refrescar={refrescar}
-                onError={mostrarError}
-              />
-            }
-          />
-          <Route
-            path="/proyectos/:id"
-            element={
-              <DetalleProyecto
-                direccion={direccion}
-                onCerrar={cerrarDetalle}
-                onError={mostrarError}
-                onToast={(msg) => agregarToast(msg, "success")}
-              />
-            }
-          />
-          <Route
-            path="/cuenta"
-            element={
-              direccion ? (
-                <MiCuenta
-                  direccion={direccion}
-                  onVerProyecto={(proyecto) => navigate(`/proyectos/${proyecto.id}`)}
-                  onTotalInvertido={setTotalInvertido}
-                  onError={mostrarError}
-                />
-              ) : (
-                <Navigate to="/" replace />
-              )
-            }
-          />
-          <Route
-            path="/transparencia"
-            element={
-              <Suspense fallback={<Cargando />}>
-                <Transparencia onVolver={() => navigate(direccion ? "/proyectos" : "/")} />
-              </Suspense>
-            }
-          />
-          <Route path="/impacto" element={<CasosDeExito />} />
-          <Route path="/novedades" element={<div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border)" }}><button type="button" className="btn btn-ghost" onClick={() => navigate(direccion ? "/proyectos" : "/")} style={{ fontSize: "0.84rem" }}>{t("comun.volver")}</button><Changelog /></div>} />
-          <Route path="/terminos" element={<Terminos onVolver={() => navigate(direccion ? "/proyectos" : "/")} />} />
-          <Route path="/privacidad" element={<Privacidad onVolver={() => navigate(direccion ? "/proyectos" : "/")} />} />
-          <Route path="/avisos-legales-mexico" element={<AvisosLegalesMexico onVolver={() => navigate(direccion ? "/proyectos" : "/")} />} />
-          <Route
-            path="/admin"
-            element={
-              direccion && esAdmin ? (
-                <Suspense fallback={<Cargando />}>
-                  <AdminPanel
-                    direccion={direccion}
-                    adminAddress={ADMIN_ADDRESS}
-                    onCerrar={cerrarDetalle}
+        <LimiteErrorCarga resetKey={pathname} fallback={<ErrorCarga />}>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                direccion ? (
+                  <Navigate to="/proyectos" replace />
+                ) : (
+                  <Landing
+                    autoConectar={autoConectar}
+                    onConectado={manejarConectado}
+                    onTransparencia={() => navigate("/transparencia")}
+                    onCasosDeExito={() => navigate("/impacto")}
+                    onChangelog={() => navigate("/novedades")}
+                    onTerminos={() => navigate("/terminos")}
+                    onPrivacidad={() => navigate("/privacidad")}
+                    onAvisosLegalesMexico={() => navigate("/avisos-legales-mexico")}
+                    tema={tema}
+                    setTema={setTema}
+                    onInstallPwa={instalarPwa}
+                    installReady={Boolean(installPromptEvent)}
+                  />
+                )
+              }
+            />
+            <Route
+              path="/proyectos"
+              element={
+                <Suspense key="proyectos" fallback={<Cargando />}>
+                  <ListaProyectos
+                    onCrear={() => setModalCrear(true)}
+                    refrescar={refrescar}
                     onError={mostrarError}
                   />
                 </Suspense>
-              ) : (
-                <Navigate to={direccion ? "/proyectos" : "/"} replace />
-              )
-            }
-          />
-          <Route path="*" element={<Navigate to={direccion ? "/proyectos" : "/"} replace />} />
-        </Routes>
+              }
+            />
+            <Route
+              path="/proyectos/:id"
+              element={
+                <Suspense key="detalle" fallback={<Cargando />}>
+                  <DetalleProyecto
+                    direccion={direccion}
+                    onCerrar={cerrarDetalle}
+                    onError={mostrarError}
+                    onToast={(msg) => agregarToast(msg, "success")}
+                  />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/cuenta"
+              element={
+                direccion ? (
+                  <Suspense key="cuenta" fallback={<Cargando />}>
+                    <MiCuenta
+                      direccion={direccion}
+                      onVerProyecto={(proyecto) => navigate(`/proyectos/${proyecto.id}`)}
+                      onTotalInvertido={setTotalInvertido}
+                      onError={mostrarError}
+                    />
+                  </Suspense>
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
+            <Route
+              path="/transparencia"
+              element={
+                <Suspense key="transparencia" fallback={<Cargando />}>
+                  <Transparencia onVolver={() => navigate(direccion ? "/proyectos" : "/")} />
+                </Suspense>
+              }
+            />
+            <Route path="/impacto" element={<Suspense key="impacto" fallback={<Cargando />}><CasosDeExito /></Suspense>} />
+            <Route path="/novedades" element={<div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border)" }}><button type="button" className="btn btn-ghost" onClick={() => navigate(direccion ? "/proyectos" : "/")} style={{ fontSize: "0.84rem" }}>{t("comun.volver")}</button><Suspense key="novedades" fallback={<Cargando />}><Changelog /></Suspense></div>} />
+            <Route path="/terminos" element={<Suspense key="terminos" fallback={<Cargando />}><Terminos onVolver={() => navigate(direccion ? "/proyectos" : "/")} /></Suspense>} />
+            <Route path="/privacidad" element={<Suspense key="privacidad" fallback={<Cargando />}><Privacidad onVolver={() => navigate(direccion ? "/proyectos" : "/")} /></Suspense>} />
+            <Route path="/avisos-legales-mexico" element={<Suspense key="avisos" fallback={<Cargando />}><AvisosLegalesMexico onVolver={() => navigate(direccion ? "/proyectos" : "/")} /></Suspense>} />
+            <Route
+              path="/admin"
+              element={
+                direccion && esAdmin ? (
+                  <Suspense key="admin" fallback={<Cargando />}>
+                    <AdminPanel
+                      direccion={direccion}
+                      adminAddress={ADMIN_ADDRESS}
+                      onCerrar={cerrarDetalle}
+                      onError={mostrarError}
+                    />
+                  </Suspense>
+                ) : (
+                  <Navigate to={direccion ? "/proyectos" : "/"} replace />
+                )
+              }
+            />
+            <Route path="*" element={<Navigate to={direccion ? "/proyectos" : "/"} replace />} />
+          </Routes>
+        </LimiteErrorCarga>
 
         {modalCrear && esRutaProyectos && (
           <Suspense fallback={<Cargando />}>

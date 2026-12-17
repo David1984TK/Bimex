@@ -1,17 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { parsearError } from "../utils/errores.js";
-import {
-  passkeyKit,
-  CONFIG,
-  obtenerEstadoTrustlineMXNe,
-  crearTrustlineMXNe,
-  urlFriendbot,
-} from "../stellar/contrato.js";
-import { getConnectedAddress, openWalletModal } from "../stellar/walletKit.js";
 import { Fingerprint, Wallet } from "lucide-react";
 
 const RESERVA_XLM_POR_TRUSTLINE = 0.5;
+const NETWORK = import.meta.env.VITE_NETWORK ?? "testnet";
+
+function urlFriendbot(direccion) {
+  return `https://friendbot.stellar.org?addr=${encodeURIComponent(direccion)}`;
+}
 
 const estilosBanner = {
   banner: {
@@ -68,6 +65,7 @@ export default function ConectarWallet({ onConectado, autoConectar = true, inNav
     setTrustlineVerificando(true);
     setTrustlineError("");
     try {
+      const { obtenerEstadoTrustlineMXNe } = await import("../stellar/contrato.js");
       const estadoTrustline = await obtenerEstadoTrustlineMXNe(address);
       setTrustlineFalta(estadoTrustline.aplica && !estadoTrustline.tieneTrustline);
       setSinXlm(estadoTrustline.aplica && !estadoTrustline.tieneTrustline && !estadoTrustline.xlmSuficiente);
@@ -91,6 +89,7 @@ export default function ConectarWallet({ onConectado, autoConectar = true, inNav
     if (!autoConectar) return;
     (async () => {
       try {
+        const { getConnectedAddress } = await import("../stellar/walletKit.js");
         const address = await getConnectedAddress();
         if (address) conectarDireccion(address);
       } catch (err) {
@@ -102,6 +101,7 @@ export default function ConectarWallet({ onConectado, autoConectar = true, inNav
   async function conectarConPasskey() {
     setEstado("verificando"); setError("");
     try {
+      const { passkeyKit } = await import("../stellar/contrato.js");
       const rpId = window.location.hostname === "localhost" ? "localhost" : window.location.hostname;
       let res;
       try {
@@ -125,6 +125,7 @@ export default function ConectarWallet({ onConectado, autoConectar = true, inNav
     setEstado("verificando");
     setError("");
     try {
+      const { openWalletModal } = await import("../stellar/walletKit.js");
       const address = await openWalletModal();
       if (!address) {
         setEstado("inactivo");
@@ -149,6 +150,7 @@ export default function ConectarWallet({ onConectado, autoConectar = true, inNav
     setTrustlineCreando(true);
     setTrustlineError("");
     try {
+      const { crearTrustlineMXNe } = await import("../stellar/contrato.js");
       await crearTrustlineMXNe(direccion);
       setTrustlineFalta(false);
       setSinXlm(false);
@@ -176,7 +178,7 @@ export default function ConectarWallet({ onConectado, autoConectar = true, inNav
       {cuentaInexistente ? (
         <p style={estilosBanner.desc}>
           {t("wallet.trustlineNoAccount")}
-          {CONFIG.NETWORK !== "mainnet" && (
+          {NETWORK !== "mainnet" && (
             <>
               {" "}
               <a
@@ -192,7 +194,7 @@ export default function ConectarWallet({ onConectado, autoConectar = true, inNav
         </p>
       ) : sinXlm ? (
         <p style={estilosBanner.desc}>
-          {CONFIG.NETWORK === "mainnet"
+          {NETWORK === "mainnet"
             ? t("wallet.trustlineNoXlmMainnet")
             : t("wallet.trustlineNoXlmTestnet")}
         </p>
