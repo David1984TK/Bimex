@@ -19,6 +19,16 @@ import {
   esGranularidadValida,
 } from './yieldHistorico.js';
 import { logger } from './logger.js';
+import {
+  COLUMNAS_APORTACION_CON_PROYECTO,
+  COLUMNAS_APORTACION_IMPACTO,
+  COLUMNAS_APORTACION_PUBLICA,
+  COLUMNAS_AUDIT_PUBLICO,
+  COLUMNAS_EVENTO_IMPACTO,
+  COLUMNAS_EVENTO_PUBLICO,
+  COLUMNAS_PROYECTO_IMPACTO,
+  COLUMNAS_PROYECTO_PUBLICO,
+} from './columnas.js';
 
 function buildAllowedOrigins() {
   const envOrigins = process.env.ALLOWED_ORIGINS
@@ -399,7 +409,7 @@ async function route(req, res) {
     if (limOff.error) return json(req, res, 400, { error: limOff.error });
     const { limit, offset } = limOff;
 
-    let q = supabase.from('proyectos').select('*').order('id').range(offset, offset + limit - 1);
+    let q = supabase.from('proyectos').select(COLUMNAS_PROYECTO_PUBLICO).order('id').range(offset, offset + limit - 1);
     if (url.searchParams.has('estado')) q = q.eq('estado', url.searchParams.get('estado'));
     const { data, error } = await q;
     return error
@@ -413,7 +423,7 @@ async function route(req, res) {
       return json(req, res, 400, { error: 'El parámetro :id debe ser un entero positivo' });
     }
     const { data, error } = await supabase
-      .from('proyectos').select('*').eq('id', parts[1]).single();
+      .from('proyectos').select(COLUMNAS_PROYECTO_PUBLICO).eq('id', parts[1]).single();
     if (error) {
       if (error.code === 'PGRST116') {
         return json(req, res, 404, { error: 'Proyecto no encontrado' });
@@ -433,7 +443,7 @@ async function route(req, res) {
     const { limit, offset } = limOff;
 
     const { data, error } = await supabase
-      .from('aportaciones').select('*').eq('proyecto_id', parts[1]).order('timestamp').range(offset, offset + limit - 1);
+      .from('aportaciones').select(COLUMNAS_APORTACION_PUBLICA).eq('proyecto_id', parts[1]).order('timestamp').range(offset, offset + limit - 1);
     return error
       ? errorInterno(req, res, '[db-read] GET /proyectos/:id/aportaciones', error, 'Error de base de datos')
       : jsonCacheable(req, res, 200, data);
@@ -449,7 +459,7 @@ async function route(req, res) {
     const { limit, offset } = limOff;
 
     const { data, error } = await supabase
-      .from('aportaciones').select('*, proyectos(nombre,estado)')
+      .from('aportaciones').select(COLUMNAS_APORTACION_CON_PROYECTO)
       .eq('contribuidor', parts[1]).order('timestamp').range(offset, offset + limit - 1);
     return error
       ? errorInterno(req, res, '[db-read] GET /backers/:address/aportaciones', error, 'Error de base de datos')
@@ -494,7 +504,7 @@ async function route(req, res) {
     if (limOff.error) return json(req, res, 400, { error: limOff.error });
     const { limit, offset } = limOff;
 
-    let q = supabase.from('eventos').select('*', { count: 'exact' }).order('ledger', { ascending: false }).range(offset, offset + limit - 1);
+    let q = supabase.from('eventos').select(COLUMNAS_EVENTO_PUBLICO, { count: 'exact' }).order('ledger', { ascending: false }).range(offset, offset + limit - 1);
     if (url.searchParams.has('tipo')) q = q.eq('tipo', url.searchParams.get('tipo'));
     const { data, count, error } = await q;
     return error
@@ -543,7 +553,7 @@ async function route(req, res) {
     if (limOff.error) return json(req, res, 400, { error: limOff.error });
     const { limit, offset } = limOff;
 
-    let q = supabase.from('audit_log').select('*', { count: 'exact' }).order('block_time', { ascending: false }).range(offset, offset + limit - 1);
+    let q = supabase.from('audit_log').select(COLUMNAS_AUDIT_PUBLICO, { count: 'exact' }).order('block_time', { ascending: false }).range(offset, offset + limit - 1);
     
     if (url.searchParams.has('action') && url.searchParams.get('action') !== 'Todos') {
       q = q.eq('action', url.searchParams.get('action'));
@@ -589,7 +599,7 @@ async function route(req, res) {
     try {
       const { data: proyectosLiberados, error: proyError } = await supabase
         .from('proyectos')
-        .select('*')
+        .select(COLUMNAS_PROYECTO_IMPACTO)
         .eq('estado', 'Liberado');
 
       if (proyError)
@@ -602,8 +612,8 @@ async function route(req, res) {
 
       const pids = proyectos.map(p => p.id);
       const [aportacionesRes, eventosRes] = await Promise.all([
-        supabase.from('aportaciones').select('*').in('proyecto_id', pids),
-        supabase.from('eventos').select('tipo,data,tx_hash,ledger,timestamp')
+        supabase.from('aportaciones').select(COLUMNAS_APORTACION_IMPACTO).in('proyecto_id', pids),
+        supabase.from('eventos').select(COLUMNAS_EVENTO_IMPACTO)
           .in('tipo', ['nueva_aportacion','retiro_principal','yield_reclamado'])
           .in('proyecto_id', pids)
           .order('ledger', { ascending: true }),
