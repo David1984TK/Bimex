@@ -11,6 +11,12 @@ ignore = [
                          # stellar-xdr/soroban-ledger-snapshot (soroban-sdk 28.0.0). Not
                          # reachable from our own code (absent from `cargo tree`). No fixed
                          # upgrade is available upstream.
+  "RUSTSEC-2026-0620",  # curve25519-dalek 4.1.3 — bug aritmetico en el backend AVX-512; el fix
+                         # requiere >=5.1.0, pero ed25519-dalek 2.2.0 y soroban-env-host 28.0.2
+                         # (pinned por soroban-sdk 28.0.0) usan la rama 4.x. Sin ruta de
+                         # actualizacion hasta que soroban-sdk migre. Solo afecta a builds nativos
+                         # x86_64 con AVX-512 (tests locales); el contrato desplegado es wasm32 y
+                         # no incluye soroban-env-host.
   "RUSTSEC-2026-0574", "RUSTSEC-2026-0575", "RUSTSEC-2026-0576", "RUSTSEC-2026-0577",
   "RUSTSEC-2026-0578", "RUSTSEC-2026-0579", "RUSTSEC-2026-0580", "RUSTSEC-2026-0581",
   "RUSTSEC-2026-0582",
