@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { COLUMNAS_PROYECTO_HITOS } from './columnas.js';
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -99,13 +100,14 @@ export async function insertAuditLog(audit) {
 }
 
 /**
- * Reads a single project row. Returns `null` when it does not exist.
+ * Reads the project fields used by funding-milestone notifications
+ * (`COLUMNAS_PROYECTO_HITOS`). Returns `null` when it does not exist.
  */
 export async function getProyecto(id) {
   return conRetry(async () => {
     const { data, error } = await supabase
       .from('proyectos')
-      .select('*')
+      .select(COLUMNAS_PROYECTO_HITOS)
       .eq('id', id)
       .maybeSingle();
     if (error) throw error;

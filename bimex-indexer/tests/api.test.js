@@ -694,6 +694,84 @@ describe('api.js REST Endpoints', () => {
       expect(scopedAport).toBeDefined();
     });
   });
+
+  // ── Columnas explícitas en select (#484) ──────────────────────────────────
+  // Strings literales a propósito: fijan el contrato de cada endpoint aunque
+  // alguien edite las constantes de columnas.js.
+  describe('select con columnas explícitas (#484)', () => {
+    const backer = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7';
+
+    it.each([
+      ['/proyectos', 'proyectos', ['id,dueno,nombre,meta,total_aportado,yield_entregado,estado,motivo_rechazo,created_at']],
+      ['/proyectos/7', 'proyectos', ['id,dueno,nombre,meta,total_aportado,yield_entregado,estado,motivo_rechazo,created_at']],
+      ['/proyectos/7/aportaciones', 'aportaciones', ['proyecto_id,contribuidor,monto,retirado,timestamp']],
+      [`/backers/${backer}/aportaciones`, 'aportaciones', ['proyecto_id,contribuidor,monto,retirado,timestamp,proyectos(nombre,estado)']],
+      ['/eventos', 'eventos', ['id,tipo,fn_name,data,ledger,tx_hash,timestamp', { count: 'exact' }]],
+      ['/audit', 'audit_log', ['id,action,actor_address,target,metadata,tx_hash,block_time', { count: 'exact' }]],
+      ['/audit?format=csv', 'audit_log', ['id,action,actor_address,target,metadata,tx_hash,block_time', { count: 'exact' }]],
+    ])('GET %s pide a %s solo las columnas del contrato', async (path, tabla, args) => {
+      mockSupabase._data = [];
+      // .single() es la última llamada de GET /proyectos/:id.
+      mockSupabase.single.mockResolvedValue({ data: { id: 7 }, error: null });
+
+      const res = await req({ path, method: 'GET' });
+      expect(res.status).toBe(200);
+      expect(mockSupabase.from).toHaveBeenCalledWith(tabla);
+      expect(mockSupabase.select).toHaveBeenCalledTimes(1);
+      expect(mockSupabase.select.mock.calls[0]).toEqual(args);
+    });
+
+    it('GET /audit?format=csv sigue exportando metadata', async () => {
+      mockSupabase._data = [{
+        id: 1, action: 'aprobar', actor_address: 'GADMIN', target: '7',
+        metadata: { proyecto_id: 7 }, tx_hash: 'tx1', block_time: '2026-01-01T00:00:00Z',
+      }];
+
+      const res = await req({ path: '/audit?format=csv', method: 'GET' });
+      expect(res.status).toBe(200);
+      expect(res.body).toContain('"{""proyecto_id"":7}"');
+    });
+
+    it('GET /impacto pide solo las columnas que usa, por tabla', async () => {
+      const selects = {};
+      mockSupabase.from.mockImplementation((tabla) => {
+        const chain = {};
+        chain.select = vi.fn().mockImplementation((...args) => {
+          selects[tabla] = args;
+          return chain;
+        });
+        chain.eq = vi.fn().mockReturnValue(chain);
+        chain.in = vi.fn().mockReturnValue(chain);
+        chain.order = vi.fn().mockReturnValue(chain);
+        const data = tabla === 'proyectos'
+          ? [{ id: 42, nombre: 'P42', meta: '500', estado: 'Liberado', yield_entregado: '10', created_at: '2026-01-01' }]
+          : tabla === 'aportaciones'
+            ? [{ proyecto_id: 42, monto: '100', retirado: true }]
+            : [];
+        chain.then = vi.fn().mockImplementation((resolve) => Promise.resolve({ data, error: null }).then(resolve));
+        return chain;
+      });
+
+      const res = await req({ path: '/impacto', method: 'GET' });
+      expect(res.status).toBe(200);
+      expect(selects).toEqual({
+        proyectos: ['id,nombre,meta,estado,yield_entregado,created_at'],
+        aportaciones: ['proyecto_id,monto,retirado'],
+        eventos: ['tipo,data,tx_hash,timestamp'],
+      });
+      // Los campos calculados no dependen de las columnas descartadas.
+      expect(res.body[0]).toMatchObject({
+        id: 42,
+        nombre: 'P42',
+        total_contribuido: 100,
+        num_contribuidores: 1,
+        capital_devuelto: 100,
+        porcentaje_devuelto: 100,
+        yield_generado: 10,
+        timeline: { creacion: '2026-01-01' },
+      });
+    });
+  });
 });
 
 describe('Unit: isPositiveInt', () => {

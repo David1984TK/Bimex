@@ -14,11 +14,26 @@ Base URL: configure with `VITE_INDEXER_URL` for the frontend and `API_PORT` for 
 | `GET` | `/stats` | Returns aggregate platform statistics (O(1) SQL aggregation with server caching). |
 | `GET` | `/yield/historico` | Time series of the already-indexed yield. Optional query: `granularidad` (`dia`\|`semana`\|`mes`) and `proyecto_id`. |
 | `GET` | `/audit` | Paginated admin audit log. Optional query: `action`, `actor`, `start_date`, `end_date`, `limit` (max 1000, def 50), `offset`, `format=csv`. |
-| `GET` | `/impacto` | Historical summary of completed (`Liberado`) projects, including timeline and transaction hashes. Aportaciones and eventos are filtered by the Liberado project IDs (no unscoped `select('*')`). Any sub-query failure returns `500`. Cached with `Cache-Control`. |
+| `GET` | `/impacto` | Historical summary of completed (`Liberado`) projects, including timeline and transaction hashes. Aportaciones and eventos are filtered by the Liberado project IDs and read with explicit columns. Any sub-query failure returns `500`. Cached with `Cache-Control`. |
 | `GET` | `/cetes-rate` | Returns current CETES APY from server-side proxy with fallback and caching. |
 | `GET` | `/sse` | Server-Sent Events stream for project/event updates. |
 | `POST` | `/faucet` | Testnet-only MXNe faucet. Body: `{ "destino": "<stellar-address>" }`. Atomic rate limiting (3/hr per wallet). |
 | `POST` | `/ipfs-upload` | Uploads a file to IPFS via Pinata (server-side proxy). Body: `{ "filename": "...", "mimeType": "...", "base64": "<base64>" }`. |
+
+### Response fields
+
+The indexer never uses `select('*')`: every query asks Supabase for explicit columns, and the reusable lists for the endpoints below live in `bimex-indexer/columnas.js`. A new table column does not reach responses until it is added to a list. A test in `bimex-indexer/tests/selectColumnas.test.js` fails if `select('*')` comes back.
+
+| Endpoint | Fields per row |
+| --- | --- |
+| `/proyectos`, `/proyectos/:id` | `id`, `dueno`, `nombre`, `meta`, `total_aportado`, `yield_entregado`, `estado`, `motivo_rechazo`, `created_at` |
+| `/proyectos/:id/aportaciones` | `proyecto_id`, `contribuidor`, `monto`, `retirado`, `timestamp` |
+| `/backers/:address/aportaciones` | Same as above, plus `proyectos: { nombre, estado }` |
+| `/eventos` | `{ data, count }`; each row: `id`, `tipo`, `fn_name`, `data`, `ledger`, `tx_hash`, `timestamp` |
+| `/audit` | `{ data, count }`; each row: `id`, `action`, `actor_address`, `target`, `metadata`, `tx_hash`, `block_time`. With `format=csv`: columns `Action,Actor,Target,TxHash,BlockTime,Metadata` |
+| `/impacto` | `id`, `nombre`, `meta`, `estado`, `yield_entregado`, `created_at`, plus the computed `total_contribuido`, `num_contribuidores`, `capital_devuelto`, `porcentaje_devuelto`, `yield_generado`, `timeline`, `tx_hashes` |
+
+The following fields are omitted from these responses: `contract_id` in `/eventos`, `recorded_at` in `/audit`, and `dueno`, `total_aportado` and `motivo_rechazo` in `/impacto`.
 
 ## Authentication
 

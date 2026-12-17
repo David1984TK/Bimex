@@ -16,7 +16,7 @@ vi.mock('@supabase/supabase-js', () => {
 });
 
 // Import database.js after mocking
-import { conRetry, upsertProyecto, upsertAportacion, insertEvento, getLastIndexedLedger } from '../database.js';
+import { conRetry, upsertProyecto, upsertAportacion, insertEvento, getLastIndexedLedger, getProyecto } from '../database.js';
 
 // Retrieve mocked client instance by importing supabase default (which is the created client)
 import supabaseMock from '../database.js';
@@ -141,6 +141,31 @@ describe('database.js', () => {
       expect(ledger).toBe(1025);
       expect(supabaseMock.from).toHaveBeenCalledWith('eventos');
       expect(mockSelect).toHaveBeenCalledWith('ledger');
+    });
+
+    // #484: solo las columnas que leen los hitos de financiamiento (processor.js).
+    function mockGetProyecto(result) {
+      const mockMaybeSingle = vi.fn().mockResolvedValue(result);
+      const mockEq = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
+      supabaseMock.from.mockReturnValue({ select: mockSelect });
+      return { mockSelect, mockEq };
+    }
+
+    it('getProyecto pide solo nombre, dueno y meta', async () => {
+      const fila = { nombre: 'Proyecto 7', dueno: 'GDUENO', meta: '1000' };
+      const { mockSelect, mockEq } = mockGetProyecto({ data: fila, error: null });
+
+      const proyecto = await getProyecto(7);
+      expect(proyecto).toEqual(fila);
+      expect(supabaseMock.from).toHaveBeenCalledWith('proyectos');
+      expect(mockSelect.mock.calls).toEqual([['nombre,dueno,meta']]);
+      expect(mockEq).toHaveBeenCalledWith('id', 7);
+    });
+
+    it('getProyecto devuelve null cuando el proyecto no existe', async () => {
+      mockGetProyecto({ data: null, error: null });
+      expect(await getProyecto(99)).toBeNull();
     });
   });
 });
