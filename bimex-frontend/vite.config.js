@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -6,8 +7,17 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(async ({ mode }) => {
   const env = loadEnv(mode, '.', '')
+
+  // ─── Análisis de bundle (#486) ───
+  // `npm run analyze` (o ANALYZE=1) genera dist/stats.html: treemap con tamaños
+  // gzip/brotli del build de producción. El plugin solo se importa en ese caso.
+  const pluginsAnalisis = []
+  if (process.env.npm_lifecycle_event === 'analyze' || process.env.ANALYZE) {
+    const { visualizer } = await import('rollup-plugin-visualizer')
+    pluginsAnalisis.push(visualizer({ filename: 'dist/stats.html', gzipSize: true, brotliSize: true }))
+  }
   const rpcOrigin = new URL(env.VITE_RPC_URL || 'https://soroban-testnet.stellar.org').origin
   const rpcOriginPattern = new RegExp(`^${escapeRegExp(rpcOrigin)}/`)
 
@@ -82,11 +92,23 @@ export default defineConfig(({ mode }) => {
           ],
         },
       }),
+      ...pluginsAnalisis,
     ],
     build: {
       rollupOptions: {
         output: {
           manualChunks(id) {
+            // Polyfill de Buffer (main.jsx) y helper de preload de Vite: el entry los
+            // importa siempre. Si caen dentro de stellar-vendor, ese chunk (~596 KiB gzip)
+            // se vuelve dependencia estática de la landing aunque nadie use el SDK (#486).
+            if (
+              id.includes('node_modules/buffer/') ||
+              id.includes('node_modules/base64-js/') ||
+              id.includes('node_modules/ieee754/') ||
+              id.includes('vite/preload-helper')
+            ) {
+              return 'polyfills'
+            }
             // ~2.2MB raw / ~563KB gzip — changes rarely, high cache value
             if (
               id.includes('node_modules/@stellar/') ||

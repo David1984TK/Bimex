@@ -798,7 +798,10 @@
   "comun": {
     "faucetTitle": "Obtener 100 MXNe de prueba (solo testnet)",
     "cerrarToastAria": "Cerrar notificación",
-    "volver": "← Volver"
+    "volver": "← Volver",
+    "cargando": "Cargando...",
+    "errorCarga": "No se pudo cargar esta sección. Revisa tu conexión e inténtalo de nuevo.",
+    "recargar": "Recargar"
   },
   "avisosLegalesMexico": {
     "title": "Avisos Legales - Marco Regulatorio Mexico",

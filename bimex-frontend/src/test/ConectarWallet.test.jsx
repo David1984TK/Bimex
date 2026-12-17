@@ -60,7 +60,8 @@ describe("ConectarWallet", () => {
 
     expect(await screen.findByText("GABC…WXYZ")).toBeInTheDocument();
     expect(onConectado).toHaveBeenCalledWith(address);
-    expect(obtenerEstadoTrustlineMXNe).toHaveBeenCalledWith(address);
+    // contrato.js se importa de forma diferida (#486): la verificación llega después del render
+    await waitFor(() => expect(obtenerEstadoTrustlineMXNe).toHaveBeenCalledWith(address));
   });
 
   it("llama onConectado con la dirección al conectar manualmente", async () => {
