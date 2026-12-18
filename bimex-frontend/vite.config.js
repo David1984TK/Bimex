@@ -2,6 +2,7 @@ import process from 'node:process'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { crearRuntimeCaching, DENYLIST_NAVEGACION } from './src/config/cacheServiceWorker.js'
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -58,38 +59,10 @@ export default defineConfig(async ({ mode }) => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           navigateFallback: '/index.html',
-          globPatterns: ['**/*.{js,css,html,ico,svg,json}'],
-          runtimeCaching: [
-            {
-              urlPattern: ({ request, url }) => request.method === 'GET' && url.origin === self.location.origin,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'app-shell-cache',
-                expiration: {
-                  maxEntries: 64,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: rpcOriginPattern,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'stellar-rpc-read-cache',
-                networkTimeoutSeconds: 3,
-                expiration: {
-                  maxEntries: 16,
-                  maxAgeSeconds: 60 * 5,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
+          navigateFallbackDenylist: DENYLIST_NAVEGACION,
+          // woff2: la fuente de /fonts/ ya no pasa por un CacheFirst genérico (#482)
+          globPatterns: ['**/*.{js,css,html,ico,svg,json,woff2}'],
+          runtimeCaching: crearRuntimeCaching({ rpcOriginPattern }),
         },
       }),
       ...pluginsAnalisis,
