@@ -96,10 +96,21 @@ jobs:
           VITE_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
       - name: Bundle size budget
         run: cd bimex-frontend && npm run check-size
-      - name: Set up Node for Lighthouse CI
-        uses: actions/setup-node@v7
+
+  lighthouse:
+    name: Lighthouse CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # @lhci/cli y lighthouse requieren Node >= 22.19; el resto del proyecto usa Node 20.
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.19.0'
+          cache: 'npm'
+          cache-dependency-path: bimex-frontend/package-lock.json
+      - name: Install dependencies
+        run: cd bimex-frontend && npm ci
       - name: Build Lighthouse fixture
         run: cd bimex-frontend && npm run build:lhci
         env:
@@ -112,7 +123,7 @@ jobs:
         run: cd bimex-frontend && npm run lhci
       - name: Upload Lighthouse reports
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: lighthouse-ci-reports
           path: bimex-frontend/.lighthouseci/
