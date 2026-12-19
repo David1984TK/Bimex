@@ -29,7 +29,7 @@ create trigger trg_user_notifications_updated_at
 -- Stores on-chain events detected by the indexer
 create table if not exists project_events (
   id             bigserial primary key,
-  event_type     text not null,   -- proyecto_aprobado | proyecto_rechazado | meta_alcanzada | yield_disponible | retiro_principal
+  event_type     text not null,   -- proyecto_aprobado | proyecto_rechazado | meta_alcanzada | hito_fondeo | yield_disponible | retiro_principal
   project_id     integer not null,
   project_name   text not null,
   owner_wallet   text not null,   -- FK to user_notifications.wallet_address
