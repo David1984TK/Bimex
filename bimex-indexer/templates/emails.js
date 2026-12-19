@@ -34,6 +34,23 @@ export function tmplFinanciado({ nombreProyecto, proyectoUrl }) {
   `, proyectoUrl);
 }
 
+export function tmplHitoFondeo({ nombreProyecto, hito, totalAportado, meta, proyectoUrl }) {
+  const porcentaje = Math.min(100, Math.max(0, Number(hito) || 0));
+  return layout(`
+    <p style="font-size:2rem;margin:0 0 16px;">📈</p>
+    <h1 style="margin:0 0 8px;font-size:1.3rem;color:#1C1633;">Tu proyecto alcanzó el ${porcentaje}% de su meta</h1>
+    <p style="margin:0 0 20px;color:#6B7280;line-height:1.7;">Las contribuciones de tu proyecto llegaron al ${porcentaje}% de la meta de financiamiento.</p>
+    ${projectTitle(nombreProyecto)}
+    <div style="background:#F3F4F6;border-radius:8px;height:10px;margin-bottom:12px;overflow:hidden;">
+      <div style="background:#1C1633;height:100%;width:${porcentaje}%;"></div>
+    </div>
+    ${Number.isFinite(Number(totalAportado)) && Number.isFinite(Number(meta)) ? `<div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:14px 16px;margin-bottom:20px;">
+      <p style="margin:0;font-size:0.85rem;color:#166534;"><strong>Recaudado:</strong> ${totalAportado} de ${meta} MXNe</p>
+    </div>` : ""}
+    ${btnPrimary(proyectoUrl, "Ver mi proyecto →")}
+  `, proyectoUrl);
+}
+
 export function tmplYield({ nombreProyecto, monto, proyectoUrl }) {
   return layout(`
     <p style="font-size:2rem;margin:0 0 16px;">💰</p>

@@ -400,4 +400,29 @@ describe('processor.js — notificaciones por hitos de fondeo', () => {
     expect(result.ok).toBe(true);
     expect(hitosEmitidos()).toHaveLength(0);
   });
+
+  it('un reintento sobre el mismo evento (eventoNuevo: false) no vuelve a notificar el hito', async () => {
+    // insertEvento reporta eventoNuevo: false, como al reindexar el mismo
+    // ledger tras un fallo parcial previo — el evento `contribuir` ya estaba
+    // insertado. obtenerProyecto sigue devolviendo el total ya actualizado
+    // (no depende del estado del evento), así que sin el guard de
+    // eventoNuevo el hito 30% volvería a cruzarse y a notificarse.
+    const registrarEventoProyecto = vi.fn().mockResolvedValue();
+    const obtenerProyecto = vi
+      .fn()
+      .mockResolvedValue({ id: 1, meta: 100, total_aportado: 30, nombre: 'Pozo', dueno: 'GOWNER' });
+
+    const result = await processBatch(
+      10,
+      depsBase({
+        obtenerProyecto,
+        registrarEventoProyecto,
+        insertEvento: vi.fn().mockResolvedValue({ eventoNuevo: false }),
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(hitosEmitidos()).toHaveLength(0);
+    expect(registrarEventoProyecto).not.toHaveBeenCalled();
+  });
 });

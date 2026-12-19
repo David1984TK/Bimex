@@ -3,6 +3,7 @@ import {
   tmplAprobado,
   tmplRechazado,
   tmplFinanciado,
+  tmplHitoFondeo,
   tmplYield,
   tmplRetiro,
   tmplBienvenida,
@@ -20,6 +21,7 @@ const TEMPLATES = {
   proyecto_aprobado:  { subject: "✅ Tu proyecto Bimex ha sido aprobado",          html: tmplAprobado  },
   proyecto_rechazado: { subject: "❌ Tu proyecto Bimex ha sido rechazado",          html: tmplRechazado },
   meta_alcanzada:     { subject: "🎉 ¡Tu proyecto alcanzó su meta de financiamiento!", html: tmplFinanciado },
+  hito_fondeo:        { subject: "📈 Tu proyecto alcanzó un nuevo hito de fondeo",   html: tmplHitoFondeo },
   yield_disponible:   { subject: "💰 Tienes yield disponible para reclamar",        html: tmplYield     },
   retiro_principal:   { subject: "🏦 Se realizó un retiro de principal en tu proyecto", html: tmplRetiro },
 

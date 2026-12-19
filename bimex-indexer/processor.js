@@ -27,10 +27,17 @@ export function buildEventFilters(contractId) {
  * no se notifica nada y el procesamiento continúa. `obtenerProyecto(id)` debe
  * devolver el proyecto con `total_aportado` **incluyendo** ya la aportación
  * recién persistida (ver el wiring en index.js).
+ *
+ * Idempotencia: si `eventoNuevo` es `false` (el evento `contribuir` ya se
+ * había insertado antes — reintento/reindexado tras un fallo parcial), no se
+ * notifica nada. El hito se recalcula a partir del total actual en base de
+ * datos, no del estado del evento, así que sin este guard un reintento sobre
+ * el mismo ledger volvería a emitir el mismo `hito_fondeo` (SSE duplicado y
+ * fila duplicada en `project_events`, que no tiene constraint de unicidad).
  */
-async function notificarHitosFondeo(aportacion, deps) {
+async function notificarHitosFondeo(aportacion, deps, eventoNuevo) {
   const { obtenerProyecto, registrarEventoProyecto, notificarClientes } = deps;
-  if (!obtenerProyecto) return;
+  if (!obtenerProyecto || !eventoNuevo) return;
   try {
     const proyecto = await obtenerProyecto(aportacion.proyecto_id);
     const meta = Number(proyecto?.meta);
@@ -68,6 +75,9 @@ async function notificarHitosFondeo(aportacion, deps) {
  * - insertEvento usa upsert con ignoreDuplicates + count:'exact' y reporta
  *   eventoNuevo. Si el evento ya existía, los incrementos de yield se omiten
  *   para evitar doble conteo al reprocesar tras un fallo parcial.
+ * - Las notificaciones de hitos de fondeo (notificarHitosFondeo) también
+ *   respetan eventoNuevo: un reintento sobre el mismo evento contribuir no
+ *   vuelve a emitir el SSE ni a encolar la fila en project_events.
  * - Todos los demás upserts son idempotentes por onConflict.
  *
  * @param {number} startLedger - ledger desde el que pedir eventos (inclusivo)
@@ -168,7 +178,7 @@ export async function processBatch(startLedger, deps) {
     }
     if (aportacion) {
       try { notificarClientes('nueva_contribucion', { proyectoId: aportacion.proyecto_id, monto: aportacion.monto }); } catch (_) {}
-      await notificarHitosFondeo(aportacion, deps);
+      await notificarHitosFondeo(aportacion, deps, eventoNuevo);
     }
     if (audit) {
       try { notificarClientes('admin_action', { action: audit.action, target: audit.target }); } catch (_) {}
