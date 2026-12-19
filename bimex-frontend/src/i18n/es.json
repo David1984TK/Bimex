@@ -137,6 +137,9 @@
     "abandonedBanner": "Este proyecto fue abandonado. Puedes tomar el control y continuarlo.",
     "releasedBanner": "Meta alcanzada. Puedes retirar tu capital.",
     "back": "Atrás",
+    "exportCsv": "Exportar CSV",
+    "exportando": "Exportando…",
+    "exportError": "No se pudieron exportar las aportaciones.",
     "compartir": {
       "boton": "Compartir",
       "abrir": "Compartir proyecto",

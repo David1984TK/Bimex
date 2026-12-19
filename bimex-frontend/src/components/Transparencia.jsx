@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { obtenerTodosLosProyectos, calcularYieldDetallado, stroopsAMXNe, urlExplorer, CONFIG } from "../stellar/contrato";
 import { parsearError } from "../utils/errores.js";
 import { esDireccionValida } from "../utils/stellar.js";
-import { escaparCSV, construirCSV } from "../utils/formato.js";
+import { exportarAportacionesProyectoCSV } from "../utils/formato.js";
 import { construirAuditParams, construirAuditCsvUrl } from "../utils/audit.js";
 import { createClient } from "@supabase/supabase-js";
 import usePaginacion from "../hooks/usePaginacion";
@@ -102,34 +102,8 @@ export default function Transparencia({ onVolver }) {
     setExportando(true);
     setExportError(null);
     try {
-      const res = await fetch(`${API_URL}/proyectos/${id}/aportaciones`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const aportaciones = await res.json();
       const proyecto = proyectos.find((p) => String(p.id) === String(id));
-      const encabezado = [
-        t("transp.colProject"),
-        t("transp.colContributor"),
-        t("transp.colAmount"),
-        t("transp.colRetired"),
-        t("transp.colWhen"),
-      ];
-      const filas = aportaciones.map((r) => [
-        escaparCSV(proyecto?.nombre ?? `#${id}`),
-        escaparCSV(r.contribuidor ?? ""),
-        escaparCSV((Number(r.monto ?? 0) / 10_000_000).toFixed(2)),
-        escaparCSV(r.retirado ? t("transp.yes") : t("transp.no")),
-        escaparCSV(r.timestamp ? new Date(r.timestamp).toLocaleString() : ""),
-      ]);
-      const csv = construirCSV(encabezado, filas);
-      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `bimex-aportaciones-${id}-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 100);
+      await exportarAportacionesProyectoCSV(API_URL, id, proyecto?.nombre);
     } catch {
       setExportError(t("transp.exportError"));
     } finally {

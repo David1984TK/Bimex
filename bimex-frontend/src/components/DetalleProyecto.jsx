@@ -22,6 +22,7 @@ import {
   CONFIG,
 } from "../stellar/contrato";
 import { aplicarMeta, crearMetaProyecto, DEFAULT_META } from "../utils/metaTags.js";
+import { exportarAportacionesProyectoCSV } from "../utils/formato.js";
 import { calcProyeccion, TASAS } from "../utils/rendimiento.js";
 import { parsearDocHash } from "../utils/ipfs.js";
 import SelloVerificado from "./SelloVerificado.jsx";
@@ -36,6 +37,7 @@ function calcMonthlyProjectLoss(aportacionStroops, modo = "inversor") {
 
 const RAMP_URL = import.meta.env.VITE_ETHERFUSE_RAMP_URL || "https://app.etherfuse.com/ramp";
 const MIN_MXNE_THRESHOLD = BigInt(1_000_000_000); // 100 MXNe in Stroops
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
 const ESTADO_CONFIG = {
   EtapaInicial: { labelKey: "status.EtapaInicial", clase: "badge-muted" },
@@ -164,6 +166,8 @@ export default function DetalleProyecto({ direccion, onCerrar, onError, onToast 
   const [modoInversion,     setModoInversion]     = useState("inversor");
   const [vistaRetirar,      setVistaRetirar]      = useState(false);
   const [confirmarAbandonar,setConfirmarAbandonar]= useState(false);
+  const [exportando,        setExportando]        = useState(false);
+  const [exportError,       setExportError]       = useState(null);
   const [mostrarQR,         setMostrarQR]         = useState(false);
   const [estadoCopia,       setEstadoCopia]       = useState(null);
   const timeoutCopiaRef                           = useRef(null);
@@ -284,6 +288,19 @@ export default function DetalleProyecto({ direccion, onCerrar, onError, onToast 
       if (timeoutCopiaRef.current) clearTimeout(timeoutCopiaRef.current);
     };
   }, []);
+
+  const manejarExportarCSV = useCallback(async () => {
+    if (exportando) return;
+    setExportando(true);
+    setExportError(null);
+    try {
+      await exportarAportacionesProyectoCSV(API_URL, id, proyecto.nombre);
+    } catch {
+      setExportError(t("detalle.exportError"));
+    } finally {
+      setExportando(false);
+    }
+  }, [exportando, id, proyecto.nombre, t]);
 
   function handleCantidadChange(e) {
     const raw = e.target.value;
@@ -460,16 +477,33 @@ export default function DetalleProyecto({ direccion, onCerrar, onError, onToast 
                     🔥 {stroopsAMXNe(proyecto.aportado ?? 0)} recaudados · faltan {faltanteMXNe}
                   </p>
                 </div>
-                <button
-                  onClick={() => setMostrarQR(true)}
-                  className="btn btn-outline btn-sm"
-                  aria-label={t("detalle.compartir.abrir")}
-                  type="button"
-                  style={{ fontSize: "0.82rem", padding: "8px 14px" }}
-                >
-                  ↗ {t("detalle.compartir.boton")}
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    onClick={manejarExportarCSV}
+                    className="btn btn-outline btn-sm"
+                    disabled={exportando}
+                    type="button"
+                    style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem", padding: "8px 14px" }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                    {exportando ? t("detalle.exportando") : t("detalle.exportCsv")}
+                  </button>
+                  <button
+                    onClick={() => setMostrarQR(true)}
+                    className="btn btn-outline btn-sm"
+                    aria-label={t("detalle.compartir.abrir")}
+                    type="button"
+                    style={{ fontSize: "0.82rem", padding: "8px 14px" }}
+                  >
+                    ↗ {t("detalle.compartir.boton")}
+                  </button>
+                </div>
               </div>
+              {exportError && (
+                <p role="alert" style={{ margin: "8px 0 0", fontSize: "0.78rem", color: "var(--error, #DC2626)" }}>{exportError}</p>
+              )}
             </div>
 
             {/* Banners de estado */}
