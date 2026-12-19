@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import i18n from '../i18n/index.js';
 import {
   formatearMXNe,
@@ -8,6 +8,7 @@ import {
   formatearNumeroConDecimales,
   escaparCSV,
   construirCSV,
+  exportarAportacionesProyectoCSV,
 } from '../utils/formato.js';
 
 describe('Formatting utilities', () => {
@@ -150,6 +151,67 @@ describe('Formatting utilities', () => {
 
     it('returns only the header when there are no rows', () => {
       expect(construirCSV(['a', 'b'], [])).toBe('a,b');
+    });
+  });
+
+  describe('exportarAportacionesProyectoCSV', () => {
+    const aportaciones = [
+      { contribuidor: 'GBACKER1', monto: 1_000_000_000, retirado: false, timestamp: 1716940800 },
+      { contribuidor: 'GBACKER2', monto: 500_000_000, retirado: true, timestamp: 1716940800 },
+    ];
+    let clickSpy;
+    let createdUrl;
+
+    beforeEach(async () => {
+      await i18n.changeLanguage('es');
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(aportaciones),
+      }));
+      createdUrl = null;
+      // jsdom doesn't implement these; stub them so the download code path runs.
+      vi.stubGlobal('URL', {
+        ...URL,
+        createObjectURL: vi.fn((blob) => {
+          createdUrl = blob;
+          return 'blob:mock-url';
+        }),
+        revokeObjectURL: vi.fn(),
+      });
+      clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('fetches the right endpoint and triggers a download with the CSV content', async () => {
+      await exportarAportacionesProyectoCSV('http://api.test', 7, 'Pozo de agua');
+
+      expect(fetch).toHaveBeenCalledWith('http://api.test/proyectos/7/aportaciones');
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(createdUrl).toBeInstanceOf(Blob);
+
+      const csv = (await createdUrl.text()).replace(/^\uFEFF/, '');
+      const lineas = csv.split('\n');
+      expect(lineas[0]).toBe('Proyecto,Contribuidor,Monto,Retirado,Fecha');
+      expect(lineas[1]).toBe('"Pozo de agua","GBACKER1","100.00","No",' + escaparCSV(new Date(1716940800).toLocaleString()));
+      expect(lineas[2]).toContain('"Sí"');
+    });
+
+    it('falls back to "#<id>" when no project name is given', async () => {
+      await exportarAportacionesProyectoCSV('http://api.test', 9, undefined);
+
+      const csv = await createdUrl.text();
+      expect(csv).toContain('"#9"');
+    });
+
+    it('throws when the request fails, without downloading anything', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+
+      await expect(exportarAportacionesProyectoCSV('http://api.test', 1, 'X')).rejects.toThrow('HTTP 500');
+      expect(clickSpy).not.toHaveBeenCalled();
     });
   });
 
