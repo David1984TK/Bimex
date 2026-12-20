@@ -276,4 +276,51 @@ describe("DetalleProyecto", () => {
     const statusMsg = await screen.findByRole("status");
     expect(statusMsg).toHaveTextContent("Could not copy to clipboard");
   });
+
+  it("exporta las aportaciones del proyecto a CSV al hacer clic en el botón", async () => {
+    const user = userEvent.setup();
+    obtenerProyecto.mockResolvedValueOnce(proyecto());
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve([
+        { contribuidor: "GBACKER1", monto: 1_000_000_000, retirado: false, timestamp: 1716940800 },
+      ]),
+    }));
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => "blob:mock-url"),
+      revokeObjectURL: vi.fn(),
+    });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    renderDetalle();
+
+    await screen.findByRole("heading", { name: "Huerto Comunitario", level: 1 });
+    await user.click(screen.getByRole("button", { name: /exportar csv/i }));
+
+    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/proyectos\/1\/aportaciones$/),
+    );
+
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("muestra un error si la exportación a CSV falla", async () => {
+    const user = userEvent.setup();
+    obtenerProyecto.mockResolvedValueOnce(proyecto());
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+
+    renderDetalle();
+
+    await screen.findByRole("heading", { name: "Huerto Comunitario", level: 1 });
+    await user.click(screen.getByRole("button", { name: /exportar csv/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No se pudieron exportar las aportaciones.",
+    );
+
+    vi.unstubAllGlobals();
+  });
 });
