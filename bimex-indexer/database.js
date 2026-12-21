@@ -129,7 +129,9 @@ export async function insertAuditLog(audit) {
 
 /**
  * Reads the project fields used by funding-milestone notifications
- * (`COLUMNAS_PROYECTO_HITOS`). Returns `null` when it does not exist.
+ * (`COLUMNAS_PROYECTO_HITOS`). `total_aportado` is maintained by the
+ * `aportaciones` trigger (#481), so this is a single-row read with no scan of
+ * `aportaciones`. Returns `null` when the project does not exist.
  */
 export async function getProyecto(id) {
   return conRetry(async () => {
@@ -140,22 +142,6 @@ export async function getProyecto(id) {
       .maybeSingle();
     if (error) throw error;
     return data ?? null;
-  });
-}
-
-/**
- * Sum of a project's active contributions, used to detect funding-milestone
- * crossings. `aportaciones` holds one row per contributor, so the sum is the
- * project's total raised.
- */
-export async function getTotalAportado(proyectoId) {
-  return conRetry(async () => {
-    const { data, error } = await supabase
-      .from('aportaciones')
-      .select('monto')
-      .eq('proyecto_id', proyectoId);
-    if (error) throw error;
-    return (data ?? []).reduce((sum, row) => sum + Number(row.monto ?? 0), 0);
   });
 }
 

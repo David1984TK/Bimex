@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import http from 'node:http';
 import { rpc } from '@stellar/stellar-sdk';
-import { upsertProyecto, upsertAportacion, insertEvento, insertAuditLog, getLastIndexedLedger, getIndexerLedger, setIndexerLedger, countEventsLastHour, supabaseOk, getProyecto, getTotalAportado, insertProjectEvent } from './database.js';
+import { upsertProyecto, upsertAportacion, insertEvento, insertAuditLog, getLastIndexedLedger, getIndexerLedger, setIndexerLedger, countEventsLastHour, supabaseOk, getProyecto, insertProjectEvent } from './database.js';
 import { notificarClientes, getSseMetrics } from './sse.js';
 import { setCorsHeaders } from './api.js'; // start HTTP + SSE server in the same process
 import { processBatch } from './processor.js';
@@ -88,14 +88,9 @@ async function runOnce(startLedger) {
     insertAuditLog,
     notificarClientes,
     estado: estadoIndexer,
-    // Funding-milestone notifications: read the project with its up-to-date
-    // raised total (sum of aportaciones) and queue an email event.
-    obtenerProyecto: async (id) => {
-      const proyecto = await getProyecto(id);
-      if (!proyecto) return null;
-      const totalAportado = await getTotalAportado(id);
-      return { ...proyecto, total_aportado: totalAportado };
-    },
+    // Funding-milestone notifications: single read of proyectos. The
+    // aportaciones trigger keeps total_aportado up to date (#481).
+    obtenerProyecto: getProyecto,
     registrarEventoProyecto: insertProjectEvent,
     saveCursor: setIndexerLedger,
   });

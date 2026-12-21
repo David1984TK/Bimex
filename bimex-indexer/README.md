@@ -43,6 +43,14 @@ contiene el siguiente ledger a consultar). Se escribe al final de cada batch exi
 y se lee al arrancar; si la tabla está vacía, usa `max(eventos.ledger) + 1` como
 fallback. Así no vuelve a escanear ledgers que no produjeron eventos del contrato.
 
+## Totales de proyectos
+
+`proyectos.total_aportado` (capital activo) y `proyectos.total_recaudado` (total
+histórico recaudado) los mantiene un trigger sobre `aportaciones`
+(`supabase/migrations/20261221000300_total_aportado_trigger.sql`, #481). Para los
+hitos de financiamiento, `getProyecto()` lee `total_aportado` directamente de
+`proyectos` en una sola consulta. La semántica completa está en `docs/api.md`.
+
 ## CORS
 
 El indexer solo acepta solicitudes cross-origin desde orígenes conocidos definidos en la variable de entorno `ALLOWED_ORIGINS` (coma-separados, sin espacios).
