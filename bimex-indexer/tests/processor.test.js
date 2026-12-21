@@ -471,6 +471,21 @@ describe('processor.js — notificaciones por hitos de fondeo', () => {
     expect(hitosEmitidos()).toHaveLength(0);
   });
 
+  it('lee el proyecto una sola vez después de persistir la aportación (total_aportado por trigger)', async () => {
+    const orden = [];
+    const upsertAportacion = vi.fn().mockImplementation(async () => { orden.push('aportacion'); });
+    const obtenerProyecto = vi.fn().mockImplementation(async () => {
+      orden.push('proyecto');
+      return { id: 1, meta: 100, total_aportado: 30, nombre: 'Pozo', dueno: 'GOWNER' };
+    });
+
+    const result = await processBatch(10, depsBase({ upsertAportacion, obtenerProyecto }));
+
+    expect(result.ok).toBe(true);
+    expect(obtenerProyecto).toHaveBeenCalledTimes(1);
+    expect(orden).toEqual(['aportacion', 'proyecto']);
+  });
+
   it('sin obtenerProyecto no notifica hitos (compatibilidad hacia atrás)', async () => {
     const result = await processBatch(10, depsBase());
 

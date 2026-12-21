@@ -59,20 +59,26 @@ describe('select con columnas explícitas (#484)', () => {
     expect(hallazgos).toEqual([]);
   });
 
-  it('cada constante de columnas.js solo nombra columnas que existen en la migración baseline', () => {
-    const esquema = readFileSync(
-      join(RAIZ, '..', 'supabase', 'migrations', '20260101000000_baseline.sql'),
-      'utf8',
-    );
+  it('cada constante de columnas.js solo nombra columnas que existen en las migraciones', () => {
+    const migracionesDir = join(RAIZ, '..', 'supabase', 'migrations');
+    const esquema = readdirSync(migracionesDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+      .map((f) => readFileSync(join(migracionesDir, f), 'utf8'))
+      .join('\n');
     const columnasDe = (tabla) => {
       const bloque = esquema.match(
-        new RegExp(`create table if not exists ${tabla} \\(([\\s\\S]*?)\\n\\);`),
+        new RegExp(`create table if not exists ${tabla} \\(([\\s\\S]*?)\\n\\)`),
       );
-      expect(bloque, `tabla ${tabla} en schema.sql`).not.toBeNull();
-      return bloque[1]
+      expect(bloque, `tabla ${tabla} en migraciones`).not.toBeNull();
+      const base = bloque[1]
         .split('\n')
         .map((l) => l.trim().split(/\s+/)[0])
         .filter((c) => c && !['primary', 'unique', 'constraint', '--'].includes(c));
+      const agregadas = [...esquema.matchAll(
+        new RegExp(`alter table ${tabla}\\s+add column if not exists (\\w+)`, 'gi'),
+      )].map((m) => m[1]);
+      return [...base, ...agregadas];
     };
     const tablaPorConstante = {
       PROYECTO: 'proyectos',

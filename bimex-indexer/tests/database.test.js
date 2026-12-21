@@ -187,14 +187,14 @@ describe('database.js', () => {
       return { mockSelect, mockEq };
     }
 
-    it('getProyecto pide solo nombre, dueno y meta', async () => {
-      const fila = { nombre: 'Proyecto 7', dueno: 'GDUENO', meta: '1000' };
+    it('getProyecto pide nombre, dueno, meta y total_aportado en una sola consulta', async () => {
+      const fila = { nombre: 'Proyecto 7', dueno: 'GDUENO', meta: '1000', total_aportado: '300' };
       const { mockSelect, mockEq } = mockGetProyecto({ data: fila, error: null });
 
       const proyecto = await getProyecto(7);
       expect(proyecto).toEqual(fila);
       expect(supabaseMock.from).toHaveBeenCalledWith('proyectos');
-      expect(mockSelect.mock.calls).toEqual([['nombre,dueno,meta']]);
+      expect(mockSelect.mock.calls).toEqual([['nombre,dueno,meta,total_aportado']]);
       expect(mockEq).toHaveBeenCalledWith('id', 7);
     });
 
