@@ -215,7 +215,7 @@ The API reads the client IP from `X-Forwarded-For`, then `X-Real-IP`, then the s
 
 ## Shared Supabase store
 
-Run `bimex-indexer/schema.sql` in Supabase to create:
+Apply the migrations in `supabase/migrations/` (see `docs/migraciones-supabase.md`) to create:
 
 - `rate_limit_buckets`: shared fixed-window counters.
 - `rate_limit_blocked_events`: review log for blocked requests.

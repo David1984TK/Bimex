@@ -77,6 +77,92 @@ describe('processor.js — cursor-hold and retry', () => {
     expect(soroban.getEvents).toHaveBeenCalledWith(expect.objectContaining({ startLedger: 10 }));
   });
 
+  it('persists the cursor after a successful batch', async () => {
+    const records = [
+      makeRawEvent({ topic: 'aprobar', actor: 'GADMIN', data: [1], ledger: 11, txHash: 'tx_c' }),
+    ];
+    const soroban = makeSorobanMock(records, 11, 12);
+    const saveCursor = vi.fn().mockResolvedValue();
+
+    const result = await processBatch(10, {
+      soroban,
+      contractId: CONTRACT_ID,
+      insertEvento: vi.fn().mockResolvedValue({ eventoNuevo: true }),
+      upsertProyecto: vi.fn().mockResolvedValue(),
+      upsertAportacion: vi.fn().mockResolvedValue(),
+      insertAuditLog: vi.fn().mockResolvedValue(),
+      notificarClientes,
+      estado,
+      saveCursor,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(saveCursor).toHaveBeenCalledWith(12);
+  });
+
+  it('does not persist the cursor when a write fails', async () => {
+    const records = [
+      makeRawEvent({ topic: 'aprobar', actor: 'GADMIN', data: [2], ledger: 21, txHash: 'tx_f' }),
+    ];
+    const saveCursor = vi.fn().mockResolvedValue();
+
+    const result = await processBatch(20, {
+      soroban: makeSorobanMock(records, 21, 22),
+      contractId: CONTRACT_ID,
+      insertEvento: vi.fn().mockRejectedValue(new Error('down')),
+      upsertProyecto: vi.fn().mockResolvedValue(),
+      upsertAportacion: vi.fn().mockResolvedValue(),
+      insertAuditLog: vi.fn().mockResolvedValue(),
+      notificarClientes,
+      estado,
+      saveCursor,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(saveCursor).not.toHaveBeenCalled();
+  });
+
+  it('does not rescan ledgers without events after a restart (#480)', async () => {
+    // A batch with no contract events still advances and persists the cursor.
+    const saveCursor = vi.fn().mockResolvedValue();
+    const first = await processBatch(100, {
+      soroban: {
+        getEvents: vi.fn().mockResolvedValue({ records: [], latestLedger: 105 }),
+      },
+      contractId: CONTRACT_ID,
+      insertEvento: vi.fn(),
+      upsertProyecto: vi.fn(),
+      upsertAportacion: vi.fn(),
+      insertAuditLog: vi.fn(),
+      notificarClientes,
+      estado,
+      saveCursor,
+    });
+
+    expect(first.ok).toBe(true);
+    expect(first.cursor).toBe(106);
+    expect(saveCursor).toHaveBeenCalledWith(106);
+    const persisted = saveCursor.mock.calls[0][0];
+
+    // Simulated restart: read the persisted cursor and resume from it.
+    const soroban2 = {
+      getEvents: vi.fn().mockResolvedValue({ records: [], latestLedger: 110 }),
+    };
+    await processBatch(persisted, {
+      soroban: soroban2,
+      contractId: CONTRACT_ID,
+      insertEvento: vi.fn(),
+      upsertProyecto: vi.fn(),
+      upsertAportacion: vi.fn(),
+      insertAuditLog: vi.fn(),
+      notificarClientes,
+      estado,
+    });
+    expect(soroban2.getEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ startLedger: 106 }),
+    );
+  });
+
   it('does not advance cursor when insertEvento fails — retryFromLedger is failed event ledger', async () => {
     const records = [
       makeRawEvent({ topic: 'contribuir', actor: 'GAAA', data: [1, '100', '1700000000'], ledger: 20, txHash: 'tx_fail' }),
