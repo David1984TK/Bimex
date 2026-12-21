@@ -1,5 +1,11 @@
 name: E2E Tests (Playwright)
 
+# `main` tiene branch protection (ver docs/branch-protection.md): este check es
+# obligatorio antes de mergear. Por eso el workflow se dispara en TODOS los PRs
+# a `main`, sin filtro de `paths` — con filtro, un PR que no toca
+# `bimex-frontend/` dejaría el check en "Expected" para siempre y bloquearía el
+# merge. El job detecta si hubo cambios en el frontend y, si no los hay, omite
+# los pasos pesados reportando éxito igualmente.
 on:
   push:
     branches: [main]
@@ -7,8 +13,6 @@ on:
       - 'bimex-frontend/**'
   pull_request:
     branches: [main]
-    paths:
-      - 'bimex-frontend/**'
 
 permissions:
   contents: read
@@ -30,8 +34,27 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detectar cambios en el frontend
+        id: changes
+        working-directory: .
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base="${{ github.event.pull_request.base.sha }}"
+          if git diff --name-only "$base...HEAD" | grep -qE '^bimex-frontend/'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios en \`bimex-frontend/\` — E2E omitido (check en verde)." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Setup Node.js
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: '20'
@@ -39,12 +62,15 @@ jobs:
           cache-dependency-path: bimex-frontend/package-lock.json
 
       - name: Install dependencies
+        if: steps.changes.outputs.run == 'true'
         run: npm ci
 
       - name: Install Playwright Chromium browser
+        if: steps.changes.outputs.run == 'true'
         run: npx playwright install chromium --with-deps
 
       - name: Run E2E tests
+        if: steps.changes.outputs.run == 'true'
         run: npm run test:e2e
         env:
           CI: true
@@ -54,16 +80,16 @@ jobs:
           VITE_INDEXER_URL: http://localhost:3001
 
       - name: Upload Playwright report
+        if: always() && steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v7
-        if: always()
         with:
           name: playwright-report
           path: bimex-frontend/playwright-report/
           retention-days: 30
 
       - name: Upload test videos (on failure)
+        if: failure() && steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v7
-        if: failure()
         with:
           name: playwright-videos
           path: bimex-frontend/test-results/
