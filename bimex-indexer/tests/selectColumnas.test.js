@@ -59,8 +59,11 @@ describe('select con columnas explícitas (#484)', () => {
     expect(hallazgos).toEqual([]);
   });
 
-  it('cada constante de columnas.js solo nombra columnas que existen en schema.sql', () => {
-    const esquema = readFileSync(join(RAIZ, 'schema.sql'), 'utf8');
+  it('cada constante de columnas.js solo nombra columnas que existen en la migración baseline', () => {
+    const esquema = readFileSync(
+      join(RAIZ, '..', 'supabase', 'migrations', '20260101000000_baseline.sql'),
+      'utf8',
+    );
     const columnasDe = (tabla) => {
       const bloque = esquema.match(
         new RegExp(`create table if not exists ${tabla} \\(([\\s\\S]*?)\\n\\);`),
