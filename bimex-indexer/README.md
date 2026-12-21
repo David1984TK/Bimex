@@ -77,3 +77,47 @@ Para garantizar la tolerancia a fallos ante caídas de red o cortes temporales d
 - Todas las operaciones de escritura (upserts/rpc) en la base de datos se ejecutan a través de un mecanismo de **reintento automático con Backoff Exponencial**.
 - Se realizan hasta **3 intentos** de manera automática.
 - El retraso entre intentos aumenta exponencialmente (`500ms`, `1000ms`, `2000ms`), previniendo saturación y permitiendo la recuperación del servicio base.
+
+## Retención y limpieza de tablas de rate limit (#485)
+
+Las tablas de rate limit en Supabase reciben escrituras en cada request/conexión, así que el indexer limpia periódicamente las filas vencidas con la función SQL `cleanup_rate_limit_data(...)` (definida en `schema.sql` y actualizada por la migración `supabase/migrations/20261221_rate_limit_retention.sql`).
+
+| Tabla | Retención | Detalle |
+| --- | --- | --- |
+| `rate_limit_buckets` | expirados hace más de **1 día** | período de gracia; los buckets vigentes no se tocan |
+| `rate_limit_sse_connections` | hasta `expires_at` | las conexiones vivas refrescan `expires_at` con heartbeat |
+| `rate_limit_blocked_events` | **30 días** | guarda IP y user agent; retención corta también limita exposición de privacidad |
+| `faucet_rate_limit` | **eliminada** | tabla legacy sin escrituras en el código (`POST /faucet` usa `rate_limit_buckets`) |
+
+### Cómo se programa
+
+- **En proceso (por defecto):** `index.js` arranca `jobs/limpiezaRateLimit.js` al iniciar y lo repite cada `RATE_LIMIT_CLEANUP_INTERVAL_MS` (default 6 h). No requiere `pg_cron` ni un cron externo.
+- **Manual o cron externo:** `npm run limpieza-rate-limit` (o `node jobs/limpiezaRateLimit.js --dry-run`). Si se usa cron externo, poner `RATE_LIMIT_CLEANUP_ENABLED=false` para no duplicar.
+- La limpieza se hace **por lotes** (`RATE_LIMIT_CLEANUP_BATCH_SIZE`, default 1000 filas por tabla por llamada RPC) en un loop hasta que no quedan filas vencidas o se alcanza `RATE_LIMIT_CLEANUP_MAX_BATCHES` (default 50); cada llamada RPC es su propia transacción corta.
+
+Variables de entorno (ver `.env.example`):
+
+| Variable | Default | Descripción |
+| --- | --- | --- |
+| `RATE_LIMIT_CLEANUP_ENABLED` | `true` | `false` desactiva el scheduler en proceso |
+| `RATE_LIMIT_CLEANUP_INTERVAL_MS` | `21600000` | intervalo del scheduler (6 h) |
+| `RATE_LIMIT_CLEANUP_BATCH_SIZE` | `1000` | filas borradas por tabla y por llamada (máx. 10000) |
+| `RATE_LIMIT_CLEANUP_MAX_BATCHES` | `50` | tope de llamadas RPC por ejecución |
+| `RATE_LIMIT_BLOCKED_RETENTION_DAYS` | `30` | retención de `rate_limit_blocked_events` |
+| `RATE_LIMIT_BUCKET_GRACE_DAYS` | `1` | gracia tras expirar un bucket |
+
+### Cómo verificar que corre
+
+1. **Logs del indexer:** busca el route `rate-limit-cleanup`, por ejemplo:
+   ```json
+   {"ts":"...","level":"info","route":"rate-limit-cleanup","msg":"Cleanup finished","deleted":{"buckets":120,"sse":5,"blocked":103},"batches":2,"done":true}
+   ```
+   Al arrancar el proceso aparece `Scheduler started`; los errores se loguean como `Cleanup failed` con `err`.
+2. **Ejecución manual:**
+   ```bash
+   cd bimex-indexer
+   npm run limpieza-rate-limit
+   ```
+   Devuelve `ok: true` y los conteos; si falla (Supabase caído, sin credenciales) sale con código 1.
+3. **En Supabase:** `select count(*) from rate_limit_buckets where expires_at < now() - interval '1 day';` debe quedar en 0 tras una ejecución; `select to_regclass('public.faucet_rate_limit');` debe devolver `null`.
+4. **Tests:** `npm run test:coverage` cubre el job con Supabase mockeado (`tests/limpiezaRateLimit.test.js`). El test SQL `supabase/tests/rate_limit_retention.test.sql` valida la función contra Postgres real (requiere `psql`).

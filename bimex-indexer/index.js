@@ -6,6 +6,7 @@ import { notificarClientes, getSseMetrics } from './sse.js';
 import { setCorsHeaders } from './api.js'; // start HTTP + SSE server in the same process
 import { processBatch } from './processor.js';
 import { logger } from './logger.js';
+import { startRateLimitCleanupScheduler, createCleanupSupabaseClient, parseCleanupArgs } from './jobs/limpiezaRateLimit.js';
 
 const RPC_URL         = process.env.STELLAR_RPC_URL;
 const CONTRACT_ID     = process.env.CONTRACT_ID;
@@ -109,6 +110,21 @@ async function run() {
 }
 
 if (process.env.NODE_ENV !== 'test') {
+  // Retention cleanup for rate_limit_* tables (#485). Runs in-process every
+  // RATE_LIMIT_CLEANUP_INTERVAL_MS (default 6h); set RATE_LIMIT_CLEANUP_ENABLED=false
+  // to rely on an external cron invoking jobs/limpiezaRateLimit.js instead.
+  if (process.env.RATE_LIMIT_CLEANUP_ENABLED !== 'false') {
+    const cleanupCfg = parseCleanupArgs(process.argv, process.env);
+    startRateLimitCleanupScheduler({
+      supabase: createCleanupSupabaseClient(),
+      intervalMs: cleanupCfg.intervalMs,
+      batchSize: cleanupCfg.batchSize,
+      maxBatches: cleanupCfg.maxBatches,
+      blockedRetentionDays: cleanupCfg.blockedRetentionDays,
+      bucketGraceDays: cleanupCfg.bucketGraceDays,
+      logger,
+    });
+  }
   run();
 }
 
