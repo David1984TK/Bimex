@@ -15,6 +15,7 @@
 | [Guía técnica de integración](guia-tecnica-integracion.md) | ABI, CLI, SDK para desarrolladores |
 | [Technical integration guide (English)](guia-tecnica-integracion-en.md) | ABI, CLI, SDK para desarrolladores (English version) |
 | [API del indexer](api.md) | Referencia de la API REST/SSE del indexer (endpoints públicos, faucet e IPFS) |
+| [Estrategia de captación de capital](estrategia-captacion.md) | Segmentos no cripto-nativos (empresas RSE, fundaciones, universidades, comunidades CETES), canal y KPIs (#463) |
 | [Decisión: política de retiro anticipado](decision-politica-retiro.md) | Retiro libre e inmediato y política de liquidez para contribuidores |
 
 > **Por qué traducimos estas guías:** el frontend ya incluye un selector de idioma ES/EN y el FAQ existe en ambos idiomas (`faq-es.md` / `faq-en.md`), pero las guías de contribuidor, creador e integración solo estaban en español. Mantener el par ES/EN evita que los usuarios e integradores en inglés tengan que recurrir a una guía en español; cada archivo `-en` replica su versión en español sección por sección.

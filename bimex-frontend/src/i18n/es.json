@@ -659,6 +659,20 @@
     },
     "readyTitle": "¿Listo para apoyar un proyecto?",
     "readyDesc": "Conecta tu wallet y empieza. Tu capital siempre es recuperable al finalizar.",
+    "alianzas": {
+      "label": "Para empresas, fundaciones y universidades",
+      "title": "Financia impacto social sin donar tu capital",
+      "subtitle": "Tu organización aporta MXNe, el rendimiento financia el proyecto y el capital se recupera al cierre. Sin desembolso a fondo perdido y con evidencia auditable en blockchain.",
+      "heroLink": "¿Representas a una empresa o fundación? →",
+      "b1Title": "Presupuesto recuperable",
+      "b1Desc": "El capital aportado regresa íntegro a la organización al finalizar el proyecto; solo el rendimiento (CETES + AMM) se destina al impacto.",
+      "b2Title": "Impacto verificable, no promesas",
+      "b2Desc": "Cada proyecto publica documentos en IPFS, hitos y movimientos on-chain: evidencia lista para tu reporte de sostenibilidad o memoria anual.",
+      "b3Title": "Acompañamiento de principio a fin",
+      "b3Desc": "Te guiamos en la configuración de la wallet, la selección de proyectos y el reporte de resultados. No necesitas experiencia previa en cripto.",
+      "cta": "Hablar con el equipo de alianzas",
+      "ctaNote": "Respondemos en 2 días hábiles. También trabajamos convenios con universidades y fundaciones."
+    },
     "footerTagline": "Hack+ Alebrije · Stellar · CDMX 2025 · Construido con Soroban y MXNe",
     "footerNews": "Novedades"
   },
