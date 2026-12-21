@@ -35,6 +35,12 @@ The indexer never uses `select('*')`: every query asks Supabase for explicit col
 
 The following fields are omitted from these responses: `contract_id` in `/eventos`, `recorded_at` in `/audit`, and `dueno`, `total_aportado` and `motivo_rechazo` in `/impacto`.
 
+### Field semantics: project totals
+
+- `proyectos.total_aportado` is the **active capital** of a project: the sum of `aportaciones.monto` for rows where `retirado` is false. It matches the contract's `total_aportado` and is the value exposed by `/proyectos` and `/proyectos/:id`. A PostgreSQL trigger on `aportaciones` (`supabase/migrations/20261221000300_total_aportado_trigger.sql`) maintains it after inserts, upserts (same `proyecto_id, contribuidor` row), withdrawals (`retirado = true`), reactivations, deletes, and project moves. Funding-milestone notifications read this column directly from `proyectos` in one query, without scanning `aportaciones`.
+- `proyectos.total_recaudado` is the **historical total collected**: the sum of all `aportaciones.monto`, including rows with `retirado = true`. Withdrawals do not decrease it. `/impacto` uses it for `total_contribuido` and `/stats` uses it for `total_aportado`.
+- In `GET /stats`, `total_aportado` is the platform historical total collected and `capital_activo` is the sum of active capital across projects. Both come from the trigger-maintained columns in `proyectos`.
+
 ## Authentication
 
 There is **no authentication** in the current API: every endpoint is public.

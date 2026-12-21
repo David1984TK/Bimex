@@ -9,12 +9,15 @@ Los archivos históricos (`bimex-indexer/schema.sql`, `bimex-indexer/supabase/*.
 supabase/
 ├── config.toml                 # Configuración de Supabase CLI
 ├── ci_bootstrap.sql            # Roles (anon, authenticated, service_role) y publicación supabase_realtime para CI/Postgres plano
+├── tests/
+│   └── total_aportado_test.sql # Test SQL del trigger de totales (corre en el job de esquema)
 └── migrations/
     ├── 20260101000000_baseline.sql             # Esquema consolidado (tablas, índices, funciones, RLS, realtime)
     ├── 20261014_api_optimizations.sql          # obtener_stats_agregadas + índices de API
     ├── 20261221000000_drop_duplicate_indexes.sql
     ├── 20261221000100_constraints.sql
-    └── 20261221000200_indexer_state.sql        # Cursor explícito del indexer
+    ├── 20261221000200_indexer_state.sql        # Cursor explícito del indexer
+    └── 20261221000300_total_aportado_trigger.sql # Trigger total_aportado/total_recaudado + backfill
 ```
 
 Las migraciones se aplican en orden alfabético (timestamp `YYYYMMDDHHMMSS_nombre.sql`).
@@ -49,7 +52,9 @@ Verificación reproducible:
    ```
    Las únicas diferencias esperadas son los índices duplicados eliminados
    (`aportaciones_proj_idx`, `aportaciones_backer_idx`, `idx_aportaciones_proyecto_id`),
-   las constraints nuevas y la tabla `indexer_state`.
+   las constraints nuevas, la tabla `indexer_state`, la columna `proyectos.total_recaudado`,
+   el trigger de totales sobre `aportaciones` y la versión actualizada de
+   `obtener_stats_agregadas()`.
 3. En producción, marcar el baseline como aplicado **sin ejecutar su SQL**
    (`supabase migration repair --status applied 20260101000000`) solo después de confirmar
    la equivalencia con el diff anterior. No ejecutar el baseline sobre producción: sus
@@ -121,3 +126,25 @@ Para revertir un cambio:
 `20261221000200_indexer_state.sql` crea `indexer_state (id, last_ledger, updated_at)`.
 El indexer escribe el cursor al final de cada batch exitoso (`processBatch` → `saveCursor`) y lo lee
 al arrancar en `getStartLedger()`, con fallback a `max(eventos.ledger) + 1` si la tabla está vacía.
+
+## Totales de proyectos (`total_aportado` y `total_recaudado`)
+
+`20261221000300_total_aportado_trigger.sql` añade `proyectos.total_recaudado` y crea el trigger
+`trg_aportaciones_totales_proyecto` sobre `aportaciones`:
+
+- `proyectos.total_aportado` = **capital activo**: `sum(monto)` de las aportaciones con
+  `retirado = false`. Es la misma semántica que `total_aportado` en el contrato.
+- `proyectos.total_recaudado` = **total histórico recaudado**: `sum(monto)` de todas las
+  aportaciones, incluidas las retiradas.
+
+El trigger ajusta ambos valores en `insert`, `update` (incluido upsert sobre la misma fila
+`proyecto_id, contribuidor` y cambios de `monto` o `retirado`) y `delete`.
+
+La migración incluye un backfill idempotente que recalcula ambos columnas desde `aportaciones`.
+En producción, ejecutar esa migración en una ventana controlada y coordinada con quien administra
+Supabase: el `update` bloquea las filas de `proyectos` mientras recalcula. Mientras no se aplique,
+los valores de `total_aportado` pueden estar desactualizados.
+
+El job `Esquema Supabase` de CI ejecuta `supabase/tests/total_aportado_test.sql` después de
+aplicar todas las migraciones. El script prueba insert, upsert, retiro, reactivación y delete
+dentro de una transacción con `rollback`.
