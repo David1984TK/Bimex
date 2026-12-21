@@ -525,8 +525,8 @@ async function route(req, res) {
     }
 
     const [proyectos, aportaciones] = await Promise.all([
-      supabase.from('proyectos').select('estado,total_aportado,yield_entregado,meta'),
-      supabase.from('aportaciones').select('monto,retirado,contribuidor'),
+      supabase.from('proyectos').select('estado,total_aportado,total_recaudado,yield_entregado,meta'),
+      supabase.from('aportaciones').select('contribuidor'),
     ]);
     if (proyectos.error)
       return errorInterno(req, res, '[db-read] GET /stats', proyectos.error, 'Error de base de datos');
@@ -537,11 +537,11 @@ async function route(req, res) {
     const stats = {
       total_proyectos:   ps.length,
       activos:           ps.filter(p => ['EtapaInicial','EnProgreso','Liberado'].includes(p.estado)).length,
-      total_aportado:    ps.reduce((s, p) => s + Number(p.total_aportado ?? 0), 0),
+      // Historical total collected (includes withdrawn contributions).
+      total_aportado:    ps.reduce((s, p) => s + Number(p.total_recaudado ?? 0), 0),
       total_yield:       ps.reduce((s, p) => s + Number(p.yield_entregado ?? 0), 0),
-      capital_activo:    aports
-                           .filter(a => !a.retirado)
-                           .reduce((s, a) => s + Number(a.monto ?? 0), 0),
+      // Active capital, maintained by the aportaciones trigger (#481).
+      capital_activo:    ps.reduce((s, p) => s + Number(p.total_aportado ?? 0), 0),
       numero_contribuidores: contribuidoresUnicos.size,
     };
     return jsonCacheable(req, res, 200, stats);
@@ -644,19 +644,21 @@ async function route(req, res) {
 
       const completados = [];
       for (const p of proyectos) {
+        const { total_recaudado, ...proyectoPublico } = p;
         const pAportaciones = aportMap[p.id] ?? [];
         const pEventos = eventosMap[p.id] ?? [];
 
         if (pAportaciones.filter(a => !a.retirado).length > 0) continue;
 
-        const totalContribuido = pAportaciones.reduce((s, a) => s + Number(a.monto ?? 0), 0);
+        // Historical total maintained by the aportaciones trigger (#481).
+        const totalContribuido = Number(total_recaudado ?? 0);
         const capitalDevuelto = pAportaciones.filter(a => a.retirado).reduce((s, a) => s + Number(a.monto ?? 0), 0);
         const contribuciones = pEventos.filter(e => e.tipo === 'nueva_aportacion');
         const retiros = pEventos.filter(e => e.tipo === 'retiro_principal');
         const yieldEventos = pEventos.filter(e => e.tipo === 'yield_reclamado');
 
         completados.push({
-          ...p,
+          ...proyectoPublico,
           total_contribuido: totalContribuido,
           num_contribuidores: pAportaciones.length,
           capital_devuelto: capitalDevuelto,
