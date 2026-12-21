@@ -2,7 +2,7 @@
 // Listas de columnas que el indexer pide a Supabase en cada consulta.
 // Fijan el contrato de la API: una columna nueva en la tabla no se filtra a
 // las respuestas hasta que se agregue aquí a propósito. Esquema de referencia:
-// bimex-indexer/schema.sql. Campos por endpoint: docs/api.md.
+// supabase/migrations/ (baseline). Campos por endpoint: docs/api.md.
 
 // GET /proyectos y GET /proyectos/:id: todas las columnas de `proyectos`.
 export const COLUMNAS_PROYECTO_PUBLICO =
