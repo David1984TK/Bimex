@@ -81,6 +81,34 @@ export async function getLastIndexedLedger() {
   });
 }
 
+/**
+ * Reads the persisted indexer cursor from `indexer_state` (#480).
+ * `last_ledger` is the next ledger to request. Returns null on first run.
+ */
+export async function getIndexerLedger(id = 'default') {
+  return conRetry(async () => {
+    const { data, error } = await supabase
+      .from('indexer_state')
+      .select('last_ledger')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.last_ledger ?? null;
+  });
+}
+
+/**
+ * Persists the indexer cursor after a successful batch (#480).
+ */
+export async function setIndexerLedger(ledger, id = 'default') {
+  return conRetry(async () => {
+    const { error } = await supabase
+      .from('indexer_state')
+      .upsert({ id, last_ledger: ledger, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+    if (error) throw error;
+  });
+}
+
 export async function countEventsLastHour() {
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count, error } = await supabase.from('eventos')
@@ -133,7 +161,7 @@ export async function getTotalAportado(proyectoId) {
 
 /**
  * Queues a notification event for the email pipeline (Resend) via the
- * `project_events` table. See `supabase/migration_notifications.sql`.
+ * `project_events` table. See `supabase/migrations/`.
  */
 export async function insertProjectEvent(evento) {
   return conRetry(async () => {
