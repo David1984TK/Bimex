@@ -841,6 +841,9 @@ function Landing({ autoConectar, onConectado, onTransparencia, onCasosDeExito, o
                   {t("pwa.install")}
                 </button>
               )}
+              <a href="#alianzas-institucionales" style={st.heroInstitutionalLink}>
+                {t("landing.alianzas.heroLink")}
+              </a>
             </div>
             <p style={st.heroNote}>
               Requiere{" "}
@@ -984,6 +987,46 @@ function Landing({ autoConectar, onConectado, onTransparencia, onCasosDeExito, o
         </div>
       </section>
 
+      {/* Alianzas institucionales — empresas RSE/ESG, fundaciones y universidades (#463) */}
+      <section
+        id="alianzas-institucionales"
+        aria-labelledby="alianzas-titulo"
+        className="landing-section"
+        style={{ padding: "64px 40px", background: "var(--bg)", borderTop: "1px solid var(--border)" }}
+      >
+        <div style={{ maxWidth: 1120, margin: "0 auto" }}>
+          <div style={{ marginBottom: 32 }}>
+            <div style={st.sectionLabel}>{t("landing.alianzas.label")}</div>
+            <h2 id="alianzas-titulo" style={st.sectionH2}>{t("landing.alianzas.title")}</h2>
+            <p style={st.sectionSub}>{t("landing.alianzas.subtitle")}</p>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16, marginBottom: 28 }}>
+            {[
+              { titulo: t("landing.alianzas.b1Title"), desc: t("landing.alianzas.b1Desc") },
+              { titulo: t("landing.alianzas.b2Title"), desc: t("landing.alianzas.b2Desc") },
+              { titulo: t("landing.alianzas.b3Title"), desc: t("landing.alianzas.b3Desc") },
+            ].map(b => (
+              <div key={b.titulo} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "24px 22px" }}>
+                <h3 style={{ fontWeight: 600, fontSize: "0.92rem", color: "var(--text)", marginBottom: 8, lineHeight: 1.4 }}>{b.titulo}</h3>
+                <p style={{ color: "var(--muted)", fontSize: "0.86rem", lineHeight: 1.7, margin: 0 }}>{b.desc}</p>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
+            <a
+              className="btn btn-primary"
+              href="mailto:alianzas@bimex.app"
+              style={{ textDecoration: "none" }}
+            >
+              {t("landing.alianzas.cta")}
+            </a>
+            <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>
+              {t("landing.alianzas.ctaNote")}
+            </span>
+          </div>
+        </div>
+      </section>
+
       {/* Footer */}
       <footer style={st.footer}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 10 }}>
@@ -1065,6 +1108,10 @@ const st = {
   installHeroBtn: {
     minWidth: 170,
     justifyContent: "center",
+  },
+  heroInstitutionalLink: {
+    fontSize: "0.84rem", fontWeight: 600, color: "var(--navy)",
+    textDecoration: "underline", textUnderlineOffset: 3,
   },
   installBannerWrap: {
     position: "sticky",
