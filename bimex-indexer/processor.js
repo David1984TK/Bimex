@@ -90,6 +90,7 @@ async function notificarHitosFondeo(aportacion, deps, eventoNuevo) {
  * @param {Function} deps.insertAuditLog
  * @param {Function} deps.notificarClientes
  * @param {object} [deps.estado] - objeto mutable para métricas/health
+ * @param {Function} [deps.saveCursor] - persiste el cursor al final de un batch exitoso (#480)
  * @returns {Promise<{ok: boolean, cursor?: number, retryFromLedger?: number, failedTxHash?: string, error?: Error}>}
  */
 export async function processBatch(startLedger, deps) {
@@ -102,6 +103,7 @@ export async function processBatch(startLedger, deps) {
     insertAuditLog,
     notificarClientes,
     estado,
+    saveCursor,
   } = deps;
 
   const inicioRpc = Date.now();
@@ -201,5 +203,7 @@ export async function processBatch(startLedger, deps) {
   }
 
   const cursor = resp.cursor ?? (resp.latestLedger != null ? resp.latestLedger + 1 : startLedger);
+  // Persist the cursor only after every event in the batch was written.
+  if (saveCursor) await saveCursor(cursor);
   return { ok: true, cursor };
 }

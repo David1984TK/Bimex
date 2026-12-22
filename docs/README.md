@@ -55,6 +55,7 @@
 | [Runbook: Disaster Recovery](disaster-recovery.md) | Recuperación de datos del indexer ante pérdida de Supabase |
 | [Runbook: Proxy /api en producción](activar-proxy-indexer-produccion.md) | Activar el proxy del indexer en producción — paso pendiente del issue #338 |
 | [Runbook: Branch protection en `main`](branch-protection.md) | Regla de protección de `main`: checks de CI requeridos + review de CODEOWNERS (#336) |
+| [Migraciones de Supabase](migraciones-supabase.md) | Fuente de verdad del esquema, flujo de migración, rollback y verificación en CI |
 
 ## 🧪 Entorno Staging
 

@@ -295,7 +295,9 @@ Salida:
 
 2. **Ejecutar schema**
    ```bash
-   psql $NEW_DATABASE_URL < schema.sql
+   for f in $(find supabase/migrations -maxdepth 1 -name '*.sql' | sort); do
+     psql -v ON_ERROR_STOP=1 "$NEW_DATABASE_URL" -f "$f"
+   done
    ```
 
 3. **Actualizar .env con nuevas credenciales**

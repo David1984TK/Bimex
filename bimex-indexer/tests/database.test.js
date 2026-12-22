@@ -16,7 +16,7 @@ vi.mock('@supabase/supabase-js', () => {
 });
 
 // Import database.js after mocking
-import { conRetry, upsertProyecto, upsertAportacion, insertEvento, getLastIndexedLedger, getProyecto } from '../database.js';
+import { conRetry, upsertProyecto, upsertAportacion, insertEvento, getLastIndexedLedger, getIndexerLedger, setIndexerLedger, getProyecto } from '../database.js';
 
 // Retrieve mocked client instance by importing supabase default (which is the created client)
 import supabaseMock from '../database.js';
@@ -143,6 +143,41 @@ describe('database.js', () => {
       expect(mockSelect).toHaveBeenCalledWith('ledger');
     });
 
+    it('getIndexerLedger returns the persisted cursor', async () => {
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: { last_ledger: 500 }, error: null });
+      const mockEq = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
+      supabaseMock.from.mockReturnValue({ select: mockSelect });
+
+      const ledger = await getIndexerLedger();
+      expect(ledger).toBe(500);
+      expect(supabaseMock.from).toHaveBeenCalledWith('indexer_state');
+      expect(mockSelect).toHaveBeenCalledWith('last_ledger');
+      expect(mockEq).toHaveBeenCalledWith('id', 'default');
+    });
+
+    it('getIndexerLedger returns null when there is no row yet', async () => {
+      const mockMaybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+      const mockEq = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
+      supabaseMock.from.mockReturnValue({ select: mockSelect });
+
+      expect(await getIndexerLedger()).toBeNull();
+    });
+
+    it('setIndexerLedger upserts the cursor in indexer_state', async () => {
+      const mockUpsert = vi.fn().mockResolvedValue({ error: null });
+      supabaseMock.from.mockReturnValue({ upsert: mockUpsert });
+
+      await setIndexerLedger(1025);
+
+      expect(supabaseMock.from).toHaveBeenCalledWith('indexer_state');
+      expect(mockUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'default', last_ledger: 1025 }),
+        { onConflict: 'id' },
+      );
+    });
+
     // #484: solo las columnas que leen los hitos de financiamiento (processor.js).
     function mockGetProyecto(result) {
       const mockMaybeSingle = vi.fn().mockResolvedValue(result);
@@ -152,14 +187,14 @@ describe('database.js', () => {
       return { mockSelect, mockEq };
     }
 
-    it('getProyecto pide solo nombre, dueno y meta', async () => {
-      const fila = { nombre: 'Proyecto 7', dueno: 'GDUENO', meta: '1000' };
+    it('getProyecto pide nombre, dueno, meta y total_aportado en una sola consulta', async () => {
+      const fila = { nombre: 'Proyecto 7', dueno: 'GDUENO', meta: '1000', total_aportado: '300' };
       const { mockSelect, mockEq } = mockGetProyecto({ data: fila, error: null });
 
       const proyecto = await getProyecto(7);
       expect(proyecto).toEqual(fila);
       expect(supabaseMock.from).toHaveBeenCalledWith('proyectos');
-      expect(mockSelect.mock.calls).toEqual([['nombre,dueno,meta']]);
+      expect(mockSelect.mock.calls).toEqual([['nombre,dueno,meta,total_aportado']]);
       expect(mockEq).toHaveBeenCalledWith('id', 7);
     });
 

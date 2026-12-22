@@ -249,8 +249,9 @@ ALTER DATABASE bimex_restored RENAME TO bimex;
 
 -- Re-run schema migrations if any tables are missing
 -- (e.g., user_notifications, reportes_mensuales, yield_snapshots)
-psql < bimex-indexer/supabase/migration_notifications.sql
-psql < bimex-indexer/supabase/migration_reporte_mensual.sql
+for f in $(find supabase/migrations -maxdepth 1 -name '*.sql' | sort); do
+  psql -v ON_ERROR_STOP=1 -f "$f"
+done
 ```
 
 #### Step 6: Update application DNS or connection strings
@@ -360,9 +361,9 @@ The Stellar blockchain is the **source of truth** for all platform data. The ind
 cd bimex-indexer
 
 # 1. (If Supabase is new) Run schema
-psql "$SUPABASE_DB_URL" < schema.sql
-psql "$SUPABASE_DB_URL" < supabase/migration_notifications.sql
-psql "$SUPABASE_DB_URL" < supabase/migration_reporte_mensual.sql
+for f in $(find ../supabase/migrations -maxdepth 1 -name '*.sql' | sort); do
+  psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f "$f"
+done
 
 # 2. Dry run first
 node scripts/reindex.js --dry-run --from-ledger 1

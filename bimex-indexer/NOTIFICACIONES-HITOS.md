@@ -31,9 +31,9 @@ Al procesar un evento `contribuir` (una aportación), `processor.js`:
 
 ## Requisitos de despliegue
 
-Para la parte de email, la tabla `project_events` debe existir:
-ejecutar `supabase/migration_notifications.sql` (idempotente). El worker de email
-marca `notified_at` al enviar.
+Para la parte de email, la tabla `project_events` debe existir: aplica las
+migraciones de `supabase/migrations/` (ver `docs/migraciones-supabase.md`). El
+worker de email marca `notified_at` al enviar.
 
 ## Reproducir / probar
 

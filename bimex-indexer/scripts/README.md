@@ -104,7 +104,7 @@ node jobs/reporteMensual.js --concurrency 1
 
 **Requisitos**:
 - Variables `SUPABASE_URL`, `SUPABASE_KEY`, y `RESEND_API_KEY` en `.env`
-- Base de datos migrada con `migration_reporte_mensual.sql`
+- Base de datos migrada con `supabase/migrations/` (ver `docs/migraciones-supabase.md`)
 - Tabla `user_notifications` poblada (desde la UI de MiCuenta)
 
 ---

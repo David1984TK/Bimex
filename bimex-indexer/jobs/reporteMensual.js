@@ -221,9 +221,9 @@ async function verificarMigracion() {
 
   if (error && error.code === '42P01') {
     console.log('⚠️  Migration required. Run in Supabase SQL editor:');
-    console.log('   ' + join(__dirname, '..', 'supabase', 'migration_reporte_mensual.sql'));
+    console.log('   Aplica las migraciones de supabase/migrations/ (ver docs/migraciones-supabase.md).');
     console.log('');
-    throw new Error('Database not migrated. Please run migration_reporte_mensual.sql');
+    throw new Error('Database not migrated. Apply supabase/migrations/ first.');
   }
   // If table exists, migration is applied
   console.log('✅ Migration verified.');
