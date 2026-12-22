@@ -88,19 +88,9 @@ create index if not exists idx_audit_log_block_time on audit_log (block_time des
 create index if not exists idx_audit_log_actor_address on audit_log (actor_address);
 create index if not exists idx_audit_log_action on audit_log (action);
 
--- Faucet Rate Limit
-create table if not exists faucet_rate_limit (
-  wallet text not null,
-  granted_at timestamptz not null default now(),
-  ip_hash text,
-  primary key (wallet, granted_at)
-);
-create index if not exists idx_faucet_rate_limit_wallet on faucet_rate_limit (wallet, granted_at desc);
-
--- Nota: pg_cron NO viene habilitado por defecto.
--- Para limpiar registros antiguos, primero ve a Supabase Dashboard -> Database -> Extensions
--- y habilita "pg_cron". Luego configura este job (SQL Editor):
--- select cron.schedule('cleanup_faucet_rate_limit', '0 0 * * *', $$ delete from faucet_rate_limit where granted_at < now() - interval '24 hours' $$);
+-- Legacy `faucet_rate_limit` table: removed by migration
+-- supabase/migrations/20261221_rate_limit_retention.sql (#485). POST /faucet has
+-- always been limited through rate_limit_buckets (enforceFixedWindowRateLimit).
 
 -- Success Stories Evidence
 create table if not exists proyecto_evidencia (
@@ -260,11 +250,74 @@ as $$
   where connection_id = p_connection_id;
 $$;
 
-create or replace function cleanup_rate_limit_data(p_blocked_log_retention interval default interval '30 days')
-returns void
-language sql
+-- Retention policy (#485):
+--   rate_limit_buckets         -> rows expired for more than p_bucket_grace (default 1 day)
+--   rate_limit_sse_connections -> rows with expires_at < now() (live slots heartbeat)
+--   rate_limit_blocked_events  -> rows older than p_blocked_log_retention (default 30 days)
+--
+-- Deletes at most one batch (p_batch_size, capped at 10000) per table per call and
+-- returns the deleted counts. The indexer runs jobs/limpiezaRateLimit.js periodically
+-- and calls this RPC until `done` is true, so no single call holds long locks.
+create or replace function cleanup_rate_limit_data(
+  p_blocked_log_retention interval default interval '30 days',
+  p_bucket_grace interval default interval '1 day',
+  p_batch_size integer default 1000
+)
+returns jsonb
+language plpgsql
 as $$
-  delete from rate_limit_buckets where expires_at < now() - interval '1 day';
-  delete from rate_limit_sse_connections where expires_at < now();
-  delete from rate_limit_blocked_events where created_at < now() - p_blocked_log_retention;
+declare
+  v_now timestamptz := now();
+  v_batch integer := coalesce(nullif(p_batch_size, 0), 1000);
+  v_buckets integer := 0;
+  v_sse integer := 0;
+  v_blocked integer := 0;
+begin
+  if v_batch < 1 then
+    v_batch := 1000;
+  end if;
+  if v_batch > 10000 then
+    v_batch := 10000;
+  end if;
+
+  with victims as (
+    select ctid
+    from rate_limit_buckets
+    where expires_at < v_now - p_bucket_grace
+    limit v_batch
+  )
+  delete from rate_limit_buckets b
+  using victims v
+  where b.ctid = v.ctid;
+  get diagnostics v_buckets = row_count;
+
+  with victims as (
+    select ctid
+    from rate_limit_sse_connections
+    where expires_at < v_now
+    limit v_batch
+  )
+  delete from rate_limit_sse_connections c
+  using victims v
+  where c.ctid = v.ctid;
+  get diagnostics v_sse = row_count;
+
+  with victims as (
+    select ctid
+    from rate_limit_blocked_events
+    where created_at < v_now - p_blocked_log_retention
+    limit v_batch
+  )
+  delete from rate_limit_blocked_events e
+  using victims v
+  where e.ctid = v.ctid;
+  get diagnostics v_blocked = row_count;
+
+  return jsonb_build_object(
+    'buckets', v_buckets,
+    'sse', v_sse,
+    'blocked', v_blocked,
+    'done', (v_buckets < v_batch and v_sse < v_batch and v_blocked < v_batch)
+  );
+end;
 $$;

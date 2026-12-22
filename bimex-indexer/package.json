@@ -8,6 +8,7 @@
     "api": "node api.js",
     "reporte-mensual": "node jobs/reporteMensual.js",
     "reporte-mensual:dry-run": "node jobs/reporteMensual.js --dry-run",
+    "limpieza-rate-limit": "node jobs/limpiezaRateLimit.js",
     "lint": "eslint .",
     "test": "vitest run",
     "test:scripts": "node scripts/test-scripts.js",

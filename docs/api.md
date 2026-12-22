@@ -222,9 +222,54 @@ Run `bimex-indexer/schema.sql` in Supabase to create:
 - `rate_limit_sse_connections`: shared active SSE connection slots with TTL cleanup.
 - `consume_rate_limit_bucket(...)`: atomic RPC for fixed-window limits.
 - `acquire_sse_connection(...)`, `heartbeat_sse_connection(...)`, `release_sse_connection(...)`: RPCs for shared SSE connection limits.
-- `cleanup_rate_limit_data(...)`: optional cleanup helper.
+- `cleanup_rate_limit_data(...)`: batched retention cleanup RPC (see below).
+
+The legacy `faucet_rate_limit` table is dropped by migration
+`supabase/migrations/20261221_rate_limit_retention.sql`; it had no writes in the
+codebase (`POST /faucet` is limited through `rate_limit_buckets` via
+`enforceFixedWindowRateLimit`).
 
 If Supabase is unavailable, the API falls back to in-memory buckets automatically.
+
+### Retention and scheduled cleanup (#485)
+
+| Table | Retention | Notes |
+| --- | --- | --- |
+| `rate_limit_buckets` | expired for more than **1 day** (grace period) | active buckets are never deleted |
+| `rate_limit_sse_connections` | until `expires_at` | live slots refresh `expires_at` via heartbeat |
+| `rate_limit_blocked_events` | **30 days** | stores IP + user agent, so a short retention also limits privacy exposure |
+| `faucet_rate_limit` | **dropped** | unused legacy table removed by migration |
+
+Cleanup runs automatically **inside the indexer process** (`bimex-indexer/index.js`
+starts `jobs/limpiezaRateLimit.js`): first run at startup, then every
+`RATE_LIMIT_CLEANUP_INTERVAL_MS` (default 6 h). The job calls
+`cleanup_rate_limit_data(p_blocked_log_retention, p_bucket_grace, p_batch_size)` in
+batches (default 1000 rows per table per call) until every table returns less than
+a batch, so each RPC call is its own short transaction and does not lock the tables.
+This avoids depending on `pg_cron`, which is not enabled by default on Supabase.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `RATE_LIMIT_CLEANUP_ENABLED` | `true` | Set to `false` to disable the in-process scheduler (e.g. when an external cron runs the job). |
+| `RATE_LIMIT_CLEANUP_INTERVAL_MS` | `21600000` | Scheduler interval (6 hours). |
+| `RATE_LIMIT_CLEANUP_BATCH_SIZE` | `1000` | Rows deleted per table per RPC call (capped at 10000). |
+| `RATE_LIMIT_CLEANUP_MAX_BATCHES` | `50` | Safety cap of RPC calls per run; leftovers are cleaned on the next tick. |
+| `RATE_LIMIT_BLOCKED_RETENTION_DAYS` | `30` | Retention for `rate_limit_blocked_events`. |
+| `RATE_LIMIT_BUCKET_GRACE_DAYS` | `1` | Grace period after a bucket expires. |
+
+The job can also be invoked manually or from an external cron:
+
+```bash
+cd bimex-indexer
+npm run limpieza-rate-limit                        # apply cleanup
+node jobs/limpiezaRateLimit.js --dry-run           # show config, delete nothing
+node jobs/limpiezaRateLimit.js --batch-size 500 --max-batches 20
+```
+
+Logs are structured JSON with the `[rate-limit-cleanup]` route, e.g.
+`{"level":"info","route":"rate-limit-cleanup","msg":"Cleanup finished","deleted":{"buckets":120,"sse":5,"blocked":103},"batches":2,"done":true}`.
+Errors are logged at `error` level and the job returns a non-zero exit code when
+run standalone; the in-process scheduler keeps running on the next interval.
 
 ## Running tests
 
