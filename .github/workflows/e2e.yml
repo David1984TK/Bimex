@@ -1,7 +1,7 @@
 name: E2E Tests (Playwright)
 
-# `main` tiene branch protection (ver docs/branch-protection.md): este check es
-# obligatorio antes de mergear. Por eso el workflow se dispara en TODOS los PRs
+# Este check será obligatorio cuando se aplique la branch protection de `main`
+# (ver docs/branch-protection.md). Por eso el workflow se dispara en TODOS los PRs
 # a `main`, sin filtro de `paths` — con filtro, un PR que no toca
 # `bimex-frontend/` dejaría el check en "Expected" para siempre y bloquearía el
 # merge. El job detecta si hubo cambios en el frontend y, si no los hay, omite
