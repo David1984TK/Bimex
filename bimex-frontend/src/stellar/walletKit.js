@@ -67,3 +67,17 @@ export async function signWithWalletKit(tx, address) {
 
   return signedTxXdr;
 }
+
+/** Firma un texto (SEP-53) y devuelve la firma en base64. */
+export async function signMessageWithWalletKit(message, address) {
+  const walletKit = getWalletKit();
+  const lastWalletId = localStorage.getItem("lastWallet");
+  if (lastWalletId) walletKit.setWallet(lastWalletId);
+
+  const { signedMessage } = await walletKit.signMessage(message, {
+    networkPassphrase: CONFIG.NETWORK_PASSPHRASE,
+    address,
+  });
+
+  return signedMessage;
+}

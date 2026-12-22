@@ -19,6 +19,7 @@ Base URL: configure with `VITE_INDEXER_URL` for the frontend and `API_PORT` for 
 | `GET` | `/sse` | Server-Sent Events stream for project/event updates. |
 | `POST` | `/faucet` | Testnet-only MXNe faucet. Body: `{ "destino": "<stellar-address>" }`. Atomic rate limiting (3/hr per wallet). |
 | `POST` | `/ipfs-upload` | Uploads a file to IPFS via Pinata (server-side proxy). Body: `{ "filename": "...", "mimeType": "...", "base64": "<base64>" }`. |
+| `POST` | `/notificaciones` | Reads or saves a wallet's email preferences. Requires a wallet signature. |
 
 ### Response fields
 
@@ -43,14 +44,29 @@ The following fields are omitted from these responses: `contract_id` in `/evento
 
 ## Authentication
 
-There is **no authentication** in the current API: every endpoint is public.
+Every endpoint is public except `POST /notificaciones`, which requires a wallet signature (see [Notification preferences](#notification-preferences)).
 
 - All `GET` read endpoints require no token, API key, or session.
-- `POST /faucet` and `POST /ipfs-upload` are the only write-like endpoints and they are not authenticated either. Abuse is contained with per-wallet / per-IP rate limits (see [Rate limits](#rate-limits)) and, for `/ipfs-upload`, strict server-side validation plus Pinata credentials that never leave the server.
+- `POST /faucet` and `POST /ipfs-upload` are not authenticated either. Abuse is contained with per-wallet / per-IP rate limits (see [Rate limits](#rate-limits)) and, for `/ipfs-upload`, strict server-side validation plus Pinata credentials that never leave the server.
 - Cross-origin browser access is restricted by an origin allowlist: `ALLOWED_ORIGINS` (comma-separated) plus the built-in defaults `https://bimex.vercel.app`, `https://bimex.mx`, and `http://localhost:5173` when `NODE_ENV=development`. Only allowlisted origins receive an `Access-Control-Allow-Origin` header, so browsers block requests from other origins. This is a browser policy, not authorization — non-browser clients can still reach the endpoints.
 - `/faucet` mints Testnet MXNe and is intended for Testnet deployments only.
 
 Every JSON response is sent with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`.
+
+## Notification preferences
+
+`POST /notificaciones` reads or saves the email preferences of one wallet. Email addresses are private, so the request must be signed by that wallet ([SEP-53](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md)). The browser never reads the `user_notifications` table directly.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `accion` | `string` | `consultar` or `guardar` |
+| `direccion` | `string` | Stellar account (`G...`). Passkey accounts (`C...`) are not supported yet. |
+| `email` | `string` | Only for `guardar`. Can be empty when `activas` is `false`. |
+| `activas` | `boolean` | Only for `guardar` |
+| `emitido` | `string` | ISO 8601 UTC timestamp with milliseconds. Must be within 5 minutes of the server time. |
+| `firma` | `string` | Base64 signature of the text built by `mensajePreferencias` in `bimex-indexer/preferenciasNotificacion.js` |
+
+`consultar` returns `{ "email": "...", "activas": true }`, with an empty email if nothing is saved. `guardar` returns `{ "exito": true }`. Invalid fields return `400`; an expired or invalid signature returns `401`.
 
 ## Upload IPFS
 
@@ -139,6 +155,7 @@ The API protects public read endpoints and long-lived SSE connections with `bime
 | `/sse` | `5` simultaneous connections | Client IP | Limit checked before opening the stream; connections are released when the HTTP request closes. |
 | `/faucet` | `3` requests / hour | Wallet address | Kept wallet-based even when an IP is whitelisted. |
 | `/ipfs-upload` | `10` requests / hour | Client IP | Configurable via `IPFS_UPLOAD_LIMIT`. |
+| `/notificaciones` | `20` requests / hour | Client IP | |
 
 ### Response headers
 

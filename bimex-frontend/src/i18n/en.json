@@ -284,7 +284,20 @@
     "colCierre": "Close date",
     "descargarCSV": "Download CSV",
     "notificationsTitle": "Email notifications",
-    "notificationsDesc": "Receive alerts when your project is approved, funded, or has yield available."
+    "notificationsDesc": "Receive alerts when your project is approved, funded, or has yield available.",
+    "notificationsEmail": "Email address",
+    "notificationsSave": "Save",
+    "notificationsSaveOff": "Save and stop receiving emails",
+    "notificationsLoad": "View saved settings",
+    "notificationsPasskey": "Email notifications are not available for passkey accounts yet.",
+    "notificationsStatus": {
+      "idle": "Your wallet will ask you to sign a message to confirm the account is yours. It is free and does not move funds.",
+      "firmando": "Confirm the message in your wallet…",
+      "guardado": "Preferences saved.",
+      "consultado": "These are your saved preferences.",
+      "sinDatos": "This account has no saved email.",
+      "error": "Something went wrong. Check that you signed with this account and try again."
+    }
   },
   "admin": {
     "title": "Admin Panel",

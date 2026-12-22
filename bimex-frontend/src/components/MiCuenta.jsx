@@ -13,6 +13,12 @@ import {
   obtenerAportacionesIndexer,
   ejecutarConcurrente,
 } from "../stellar/contrato";
+import {
+  consultarPreferencias,
+  guardarPreferencias,
+  puedeFirmarMensajes,
+  urlNotificaciones,
+} from "../utils/notificaciones.js";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
@@ -523,35 +529,38 @@ function NotificacionesPanel({ direccion }) {
   const { t } = useTranslation();
   const [email,   setEmail]   = useState("");
   const [enabled, setEnabled] = useState(true);
-  const [estado,  setEstado]  = useState("idle"); // idle | saving | ok | error
-  const [cargado, setCargado] = useState(false);
+  const [estado,  setEstado]  = useState("idle"); // idle | firmando | guardado | consultado | sinDatos | error
 
-  useEffect(() => {
-    if (!direccion || !supabase) return;
-    supabase
-      .from("user_notifications")
-      .select("email, notifications_enabled")
-      .eq("wallet_address", direccion)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data) { setEmail(data.email); setEnabled(data.notifications_enabled); }
-        setCargado(true);
-      })
-      .catch(() => setCargado(true));
-  }, [direccion]);
+  if (!urlNotificaciones()) return null;
 
-  async function guardar(e) {
-    e.preventDefault();
-    if (!email || !supabase) return;
-    setEstado("saving");
-    const { error } = await supabase
-      .from("user_notifications")
-      .upsert({ wallet_address: direccion, email, notifications_enabled: enabled }, { onConflict: "wallet_address" });
-    setEstado(error ? "error" : "ok");
-    setTimeout(() => setEstado("idle"), 3000);
+  async function ejecutar(solicitud, alTerminar) {
+    setEstado("firmando");
+    try {
+      alTerminar(await solicitud());
+    } catch {
+      setEstado("error");
+    }
   }
 
-  if (!cargado) return null;
+  function guardar(e) {
+    e.preventDefault();
+    ejecutar(
+      () => guardarPreferencias({ direccion, email: email.trim(), activas: enabled }),
+      () => setEstado("guardado"),
+    );
+  }
+
+  function consultar() {
+    ejecutar(() => consultarPreferencias(direccion), (datos) => {
+      if (!datos.email) { setEstado("sinDatos"); return; }
+      setEmail(datos.email);
+      setEnabled(datos.activas);
+      setEstado("consultado");
+    });
+  }
+
+  const puedeFirmar = puedeFirmarMensajes(direccion);
+  const ocupado = estado === "firmando";
 
   return (
     <div style={estilos.notiPanel}>
@@ -567,54 +576,81 @@ function NotificacionesPanel({ direccion }) {
             </div>
           </div>
         </div>
-        <button
-          role="switch"
-          aria-checked={enabled}
-          onClick={() => setEnabled(v => !v)}
-          style={{
-            width: 44, height: 24, borderRadius: 99, border: "none", cursor: "pointer",
-            background: enabled ? "var(--navy)" : "var(--border2)",
-            position: "relative", flexShrink: 0, transition: "background 0.2s",
-          }}
-          aria-label={enabled ? "Desactivar notificaciones" : "Activar notificaciones"}
-        >
-          <span style={{
-            position: "absolute", top: 3,
-            left: enabled ? 22 : 3,
-            width: 18, height: 18, borderRadius: "50%",
-            background: "#fff", transition: "left 0.2s",
-          }} />
-        </button>
+        {puedeFirmar && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            disabled={ocupado}
+            onClick={() => { setEnabled(v => !v); setEstado("idle"); }}
+            style={{
+              width: 44, height: 24, borderRadius: 99, border: "none", cursor: "pointer",
+              background: enabled ? "var(--navy)" : "var(--border2)",
+              position: "relative", flexShrink: 0, transition: "background 0.2s",
+            }}
+            aria-label={t("cuenta.notificationsTitle")}
+          >
+            <span style={{
+              position: "absolute", top: 3,
+              left: enabled ? 22 : 3,
+              width: 18, height: 18, borderRadius: "50%",
+              background: "#fff", transition: "left 0.2s",
+            }} />
+          </button>
+        )}
       </div>
 
-      {enabled && (
-        <form onSubmit={guardar} style={{ display: "flex", gap: 8 }}>
-          <input
-            type="email"
-            required
-            placeholder="name@email.com"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            style={{
-              flex: 1, padding: "9px 14px",
-              borderRadius: "var(--radius-sm)",
-              border: "1.5px solid var(--border2)",
-              fontFamily: "inherit", fontSize: "0.88rem",
-              outline: "none", color: "var(--text)",
-            }}
-            onFocus={e => { e.target.style.borderColor = "var(--navy)"; }}
-            onBlur={e => { e.target.style.borderColor = "var(--border2)"; }}
-            aria-label={t("cuenta.notificationsTitle")}
-          />
-          <button
-            type="submit"
-            disabled={estado === "saving"}
-            className="btn btn-primary"
-            style={{ whiteSpace: "nowrap", padding: "9px 18px" }}
-          >
-            {estado === "saving" ? "…" : estado === "ok" ? "Guardado" : estado === "error" ? "Error" : "Guardar"}
-          </button>
-        </form>
+      {!puedeFirmar ? (
+        <p style={{ fontSize: "0.8rem", color: "var(--muted)", margin: 0 }}>
+          {t("cuenta.notificationsPasskey")}
+        </p>
+      ) : (
+        <>
+          <form onSubmit={guardar} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {enabled && (
+              <input
+                type="email"
+                required
+                maxLength={254}
+                autoComplete="email"
+                placeholder="name@email.com"
+                value={email}
+                disabled={ocupado}
+                onChange={e => { setEmail(e.target.value); setEstado("idle"); }}
+                style={{
+                  flex: "1 1 200px", minWidth: 0, padding: "9px 14px",
+                  borderRadius: "var(--radius-sm)",
+                  border: "1.5px solid var(--border2)",
+                  fontFamily: "inherit", fontSize: "0.88rem",
+                  outline: "none", color: "var(--text)",
+                }}
+                onFocus={e => { e.target.style.borderColor = "var(--navy)"; }}
+                onBlur={e => { e.target.style.borderColor = "var(--border2)"; }}
+                aria-label={t("cuenta.notificationsEmail")}
+              />
+            )}
+            <button
+              type="submit"
+              disabled={ocupado}
+              className="btn btn-primary"
+              style={{ whiteSpace: "nowrap", padding: "9px 18px" }}
+            >
+              {t(enabled ? "cuenta.notificationsSave" : "cuenta.notificationsSaveOff")}
+            </button>
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={consultar}
+              className="btn btn-ghost"
+              style={{ whiteSpace: "nowrap", padding: "9px 18px" }}
+            >
+              {t("cuenta.notificationsLoad")}
+            </button>
+          </form>
+          <p role="status" style={{ fontSize: "0.76rem", color: estado === "error" ? "var(--error)" : "var(--muted)", margin: "10px 0 0" }}>
+            {t(`cuenta.notificationsStatus.${estado}`)}
+          </p>
+        </>
       )}
     </div>
   );
@@ -803,7 +839,8 @@ export default function MiCuenta({ direccion, onVerProyecto, onTotalInvertido })
       </div>
 
       {/* Notificaciones */}
-      <NotificacionesPanel direccion={direccion} />
+      {/* key: al cambiar de cuenta no debe quedar a la vista el correo de la anterior */}
+      <NotificacionesPanel key={direccion} direccion={direccion} />
 
       {/* Tabs */}
       <div className="cuenta-tabs-row" style={estilos.tabsRow} role="tablist" aria-label={t("cuenta.ariaSections")}>
