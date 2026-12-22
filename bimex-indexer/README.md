@@ -4,6 +4,8 @@ El indexer es un servicio en Node.js que realiza polling del RPC de Stellar para
 
 ## Instalación y Configuración
 
+Requiere **Node.js 22 o superior**: con versiones anteriores el cliente de Supabase falla al arrancar.
+
 1. Ingresa a la carpeta del indexer:
    ```bash
    cd bimex-indexer

@@ -368,7 +368,7 @@ ALMACENAMIENTO LOCAL (sessionStorage):
 ================================================================================
 
 REQUISITOS:
-  Node.js 18+
+  Node.js 22+
   Rust 1.70+ y stellar-cli (solo si modificas el contrato)
   Freighter instalado en el navegador (https://www.freighter.app)
   Cuenta en Stellar Testnet con XLM (usar Friendbot) y MXNe
