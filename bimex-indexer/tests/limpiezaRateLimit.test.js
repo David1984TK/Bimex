@@ -122,6 +122,23 @@ describe('limpiezaRateLimit — cleanupRateLimitData', () => {
     expect(result).toMatchObject({ ok: true, done: true, batches: 1 });
   });
 
+  it('sigue cuando la función SQL responde done=false aunque los conteos queden bajo el lote pedido', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: { buckets: 10000, sse: 0, blocked: 0, done: false }, error: null })
+      .mockResolvedValueOnce({ data: { buckets: 5, sse: 0, blocked: 0, done: true }, error: null });
+    const result = await cleanupRateLimitData({ supabase: { rpc }, batchSize: 50000, logger: makeLogger() });
+    expect(result).toMatchObject({ ok: true, done: true, batches: 2, deleted: { buckets: 10005 } });
+  });
+
+  it('acota el lote al límite del SQL y el intervalo al máximo de setInterval', () => {
+    const cfg = parseCleanupArgs(['node', 'x'], {
+      RATE_LIMIT_CLEANUP_BATCH_SIZE: '50000',
+      RATE_LIMIT_CLEANUP_INTERVAL_MS: '9999999999',
+    });
+    expect(cfg.batchSize).toBe(10000);
+    expect(cfg.intervalMs).toBe(2 ** 31 - 1);
+  });
+
   it('stops at maxBatches and reports done=false when there is still backlog', async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: { buckets: 100, sse: 100, blocked: 100, done: false },

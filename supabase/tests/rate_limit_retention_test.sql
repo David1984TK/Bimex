@@ -1,6 +1,6 @@
 -- SQL test for cleanup_rate_limit_data retention policy (#485).
--- Run with psql against a database where schema.sql / migrations are applied:
---   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f bimex-indexer/supabase/tests/rate_limit_retention.test.sql
+-- Run with psql against a database where all migrations are applied:
+--   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rate_limit_retention_test.sql
 -- Wrapped in a transaction that is rolled back, so it leaves no rows behind.
 
 begin;

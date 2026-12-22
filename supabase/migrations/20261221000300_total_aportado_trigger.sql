@@ -6,6 +6,8 @@
 --                               contract's total_aportado).
 --   proyectos.total_recaudado = historical total collected: sum(monto) of all
 --                               aportaciones rows, including withdrawn ones.
+--                               A backer who withdraws and contributes again
+--                               counts once, with the new amount.
 --
 -- The trigger adjusts both columns on every insert, update, or delete in
 -- aportaciones, including changes to monto and retirado and moves between
@@ -13,21 +15,6 @@
 
 alter table proyectos
   add column if not exists total_recaudado numeric not null default 0;
-
--- Backfill existing rows from the current aportaciones data.
-update proyectos p
-set
-  total_aportado = coalesce((
-    select sum(a.monto)
-    from aportaciones a
-    where a.proyecto_id = p.id
-      and not coalesce(a.retirado, false)
-  ), 0),
-  total_recaudado = coalesce((
-    select sum(a.monto)
-    from aportaciones a
-    where a.proyecto_id = p.id
-  ), 0);
 
 create or replace function actualizar_totales_proyecto_por_aportacion()
 returns trigger
@@ -97,7 +84,31 @@ create trigger trg_aportaciones_totales_proyecto
   after insert or update or delete on aportaciones
   for each row execute function actualizar_totales_proyecto_por_aportacion();
 
+-- Backfill from the current aportaciones data. It runs after the trigger exists
+-- and with writes to aportaciones blocked, so no concurrent contribution is
+-- lost or counted twice. The lock is released when this block ends.
+do $$
+begin
+  lock table aportaciones in share row exclusive mode;
+
+  update proyectos p
+  set
+    total_aportado = coalesce((
+      select sum(a.monto)
+      from aportaciones a
+      where a.proyecto_id = p.id
+        and not coalesce(a.retirado, false)
+    ), 0),
+    total_recaudado = coalesce((
+      select sum(a.monto)
+      from aportaciones a
+      where a.proyecto_id = p.id
+    ), 0);
+end
+$$;
+
 alter table proyectos
+  drop constraint if exists proyectos_total_recaudado_check,
   add constraint proyectos_total_recaudado_check
   check (total_recaudado >= 0)
   not valid;
@@ -110,6 +121,7 @@ create or replace function obtener_stats_agregadas()
 returns json
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
   v_total_proyectos bigint;

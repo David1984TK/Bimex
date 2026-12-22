@@ -3,20 +3,69 @@ import { parseEvent, CONTRACT_EVENT_SYMBOLS } from './eventParser.js';
 import { hitosCruzados, payloadHito } from './milestones.js';
 import { logger } from './logger.js';
 
+const LIMITE_EVENTOS = 200;
+// Tope de páginas por ciclo, para persistir el avance en backfills largos.
+const MAX_PAGINAS = 20;
+const TOPICS_POR_FILTRO = 5;
+
+// Los topics de un evento deben coincidir en número con los del filtro. Todos
+// los eventos del contrato son (símbolo, actor), salvo adm_chg, que agrega el
+// nuevo admin.
+const SEGMENTOS_EXTRA = { adm_chg: ['*', '*'] };
+
+/**
+ * Filtros para `getEvents`. Cada elemento de `topics` es una alternativa
+ * completa (un matcher por segmento), no una lista de símbolos por posición.
+ */
 export function buildEventFilters(contractId) {
   const symbols = [...CONTRACT_EVENT_SYMBOLS, 'contribuir'];
-  const s = sym => xdr.ScVal.scvSymbol(sym).toXDR('base64');
+  const topics = symbols.map(sym => [
+    xdr.ScVal.scvSymbol(sym).toXDR('base64'),
+    ...(SEGMENTOS_EXTRA[sym] ?? ['*']),
+  ]);
 
-  const chunks = [];
-  for (let i = 0; i < symbols.length; i += 4) {
-    chunks.push(symbols.slice(i, i + 4).map(s));
+  const filtros = [];
+  for (let i = 0; i < topics.length; i += TOPICS_POR_FILTRO) {
+    filtros.push({
+      type: 'contract',
+      contractIds: [contractId],
+      topics: topics.slice(i, i + TOPICS_POR_FILTRO),
+    });
   }
+  return filtros;
+}
 
-  return chunks.map(chunk => ({
-    type: 'contract',
-    contractIds: [contractId],
-    topics: [chunk, ['*']],
-  }));
+/**
+ * Ledger codificado en el cursor de `getEvents` ("<toid>-<índice>", con el
+ * ledger en los 32 bits altos del toid). Devuelve null si no tiene ese formato.
+ */
+export function ledgerDeCursor(cursor) {
+  const m = typeof cursor === 'string' ? /^(\d+)-\d+$/.exec(cursor) : null;
+  return m ? Number(BigInt(m[1]) >> 32n) : null;
+}
+
+/**
+ * Pide la primera página desde `startLedger`. Si el RPC la rechaza porque el
+ * ledger está fuera de su ventana:
+ *  - todavía no existe (el indexer está al día): devuelve null.
+ *  - ya expiró: registra el hueco y sigue desde el más antiguo disponible, en
+ *    vez de repetir para siempre la misma petición inválida.
+ */
+async function pedirDesdeLedger(soroban, startLedger, filters) {
+  const pedir = ledger => soroban.getEvents({ startLedger: ledger, filters, limit: LIMITE_EVENTOS });
+  try {
+    return await pedir(startLedger);
+  } catch (err) {
+    const salud = await soroban.getHealth?.().catch(() => null);
+    if (!salud) throw err;
+    if (startLedger > salud.latestLedger) return null;
+    if (startLedger >= salud.oldestLedger) throw err;
+    logger.error('[processor] El RPC ya no conserva estos ledgers; sus eventos no se indexaron', {
+      desde: startLedger,
+      hasta: salud.oldestLedger - 1,
+    });
+    return pedir(salud.oldestLedger);
+  }
 }
 
 /**
@@ -28,16 +77,13 @@ export function buildEventFilters(contractId) {
  * devolver el proyecto con `total_aportado` **incluyendo** ya la aportación
  * recién persistida (ver el wiring en index.js).
  *
- * Idempotencia: si `eventoNuevo` es `false` (el evento `contribuir` ya se
- * había insertado antes — reintento/reindexado tras un fallo parcial), no se
- * notifica nada. El hito se recalcula a partir del total actual en base de
- * datos, no del estado del evento, así que sin este guard un reintento sobre
- * el mismo ledger volvería a emitir el mismo `hito_fondeo` (SSE duplicado y
- * fila duplicada en `project_events`, que no tiene constraint de unicidad).
+ * Solo se llama con eventos nuevos (ver `procesarEventos`): el hito se calcula
+ * con el total actual, así que repetirlo para un evento ya indexado duplicaría
+ * el SSE y la fila en `project_events`, que no tiene constraint de unicidad.
  */
-async function notificarHitosFondeo(aportacion, deps, eventoNuevo) {
+async function notificarHitosFondeo(aportacion, deps) {
   const { obtenerProyecto, registrarEventoProyecto, notificarClientes } = deps;
-  if (!obtenerProyecto || !eventoNuevo) return;
+  if (!obtenerProyecto) return;
   try {
     const proyecto = await obtenerProyecto(aportacion.proyecto_id);
     const meta = Number(proyecto?.meta);
@@ -68,58 +114,11 @@ async function notificarHitosFondeo(aportacion, deps, eventoNuevo) {
 }
 
 /**
- * Procesa un batch de eventos de Soroban con garantía de no avanzar el
- * cursor si alguna escritura a Supabase falla de forma persistente.
- *
- * Idempotency:
- * - insertEvento usa upsert con ignoreDuplicates + count:'exact' y reporta
- *   eventoNuevo. Si el evento ya existía, los incrementos de yield se omiten
- *   para evitar doble conteo al reprocesar tras un fallo parcial.
- * - Las notificaciones de hitos de fondeo (notificarHitosFondeo) también
- *   respetan eventoNuevo: un reintento sobre el mismo evento contribuir no
- *   vuelve a emitir el SSE ni a encolar la fila en project_events.
- * - Todos los demás upserts son idempotentes por onConflict.
- *
- * @param {number} startLedger - ledger desde el que pedir eventos (inclusivo)
- * @param {object} deps - dependencias inyectables (para testabilidad)
- * @param {object} deps.soroban - cliente rpc.Server con getEvents
- * @param {string} deps.contractId
- * @param {Function} deps.insertEvento
- * @param {Function} deps.upsertProyecto
- * @param {Function} deps.upsertAportacion
- * @param {Function} deps.insertAuditLog
- * @param {Function} deps.notificarClientes
- * @param {object} [deps.estado] - objeto mutable para métricas/health
- * @param {Function} [deps.saveCursor] - persiste el cursor al final de un batch exitoso (#480)
- * @returns {Promise<{ok: boolean, cursor?: number, retryFromLedger?: number, failedTxHash?: string, error?: Error}>}
+ * Registra los eventos en orden. Se detiene en el primer fallo y lo devuelve;
+ * si todo se escribió, devuelve null.
  */
-export async function processBatch(startLedger, deps) {
-  const {
-    soroban,
-    contractId,
-    insertEvento,
-    upsertProyecto,
-    upsertAportacion,
-    insertAuditLog,
-    notificarClientes,
-    estado,
-    saveCursor,
-  } = deps;
-
-  const inicioRpc = Date.now();
-  const resp = await soroban.getEvents({
-    startLedger,
-    filters: buildEventFilters(contractId),
-    pagination: { limit: 200 },
-  });
-  const finRpc = Date.now();
-  if (estado) estado.rpcLatencyMs = finRpc - inicioRpc;
-
-  const records = resp.records ?? resp.events ?? [];
-  if (estado) {
-    estado.ultimoLedger = resp.latestLedger ?? startLedger;
-    estado.ultimaActualizacion = new Date().toISOString();
-  }
+async function procesarEventos(records, deps) {
+  const { contractId, registrarEvento, notificarClientes, estado } = deps;
 
   for (const event of records) {
     const parsed = parseEvent(event, contractId);
@@ -127,23 +126,9 @@ export async function processBatch(startLedger, deps) {
 
     const { evento, proyecto, aportacion, audit } = parsed;
 
-    let eventoNuevo = true;
+    let eventoNuevo;
     try {
-      const res = await insertEvento(evento);
-      if (res && typeof res.eventoNuevo === 'boolean') {
-        eventoNuevo = res.eventoNuevo;
-      }
-
-      const isYieldDelta = proyecto && proyecto.yield_entregado_delta != null;
-      if (proyecto) {
-        if (isYieldDelta && !eventoNuevo) {
-          // duplicate yield event already counted — skip increment to keep idempotency
-        } else {
-          await upsertProyecto(proyecto);
-        }
-      }
-      if (aportacion) await upsertAportacion(aportacion);
-      if (audit) await insertAuditLog(audit);
+      ({ eventoNuevo } = await registrarEvento(parsed));
     } catch (err) {
       logger.error('[processor] Escritura fallida, cursor no avanza, se reintentará', {
         ledger: evento.ledger,
@@ -172,15 +157,18 @@ export async function processBatch(startLedger, deps) {
       return { ok: false, retryFromLedger: evento.ledger, failedTxHash: evento.tx_hash, error: err };
     }
 
-    // Only after successful writes: update counters and emit SSE
     if (estado) estado.txProcesadas = (estado.txProcesadas ?? 0) + 1;
+    // Un evento ya indexado no vuelve a notificar a los clientes.
+    if (!eventoNuevo) continue;
 
     if (proyecto) {
       try { notificarClientes('proyecto_actualizado', { id: proyecto.id, estado: proyecto.estado }); } catch (_) {}
     }
-    if (aportacion) {
+    if (aportacion?.retirado) {
+      try { notificarClientes('proyecto_actualizado', { id: aportacion.proyecto_id }); } catch (_) {}
+    } else if (aportacion) {
       try { notificarClientes('nueva_contribucion', { proyectoId: aportacion.proyecto_id, monto: aportacion.monto }); } catch (_) {}
-      await notificarHitosFondeo(aportacion, deps, eventoNuevo);
+      await notificarHitosFondeo(aportacion, deps);
     }
     if (audit) {
       try { notificarClientes('admin_action', { action: audit.action, target: audit.target }); } catch (_) {}
@@ -195,15 +183,82 @@ export async function processBatch(startLedger, deps) {
       tx_hash: evento.tx_hash,
     });
   }
+  return null;
+}
 
-  // All events in batch persisted — clear stuck state
+/**
+ * Procesa los eventos desde `startLedger` hasta el último ledger del RPC (o
+ * hasta MAX_PAGINAS páginas), sin avanzar el cursor si una escritura falla.
+ *
+ * El cursor del RPC es un texto que solo sirve para pedir la página siguiente.
+ * Lo que se devuelve y se persiste es siempre un número de ledger, el próximo
+ * que hay que pedir.
+ *
+ * Idempotencia: `registrarEvento` guarda el evento y sus efectos en una sola
+ * transacción e indica si era nuevo, así que releer un ledger no duplica
+ * montos ni notificaciones.
+ *
+ * @param {number} startLedger - ledger desde el que pedir eventos (inclusivo)
+ * @param {object} deps - dependencias inyectables (para testabilidad)
+ * @param {object} deps.soroban - cliente rpc.Server con getEvents y getHealth
+ * @param {string} deps.contractId
+ * @param {Function} deps.registrarEvento - recibe el resultado de parseEvent y devuelve {eventoNuevo}
+ * @param {Function} deps.notificarClientes
+ * @param {object} [deps.estado] - objeto mutable para métricas/health
+ * @param {Function} [deps.saveCursor] - persiste el cursor tras cada página escrita (#480)
+ * @returns {Promise<{ok: boolean, cursor?: number, retryFromLedger?: number, failedTxHash?: string, error?: Error}>}
+ */
+export async function processBatch(startLedger, deps) {
+  const { soroban, contractId, estado, saveCursor } = deps;
+  const filters = buildEventFilters(contractId);
+  let siguiente = startLedger;
+  let token = null;
+
+  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
+    const inicioRpc = Date.now();
+    const resp = token
+      ? await soroban.getEvents({ cursor: token, filters, limit: LIMITE_EVENTOS })
+      : await pedirDesdeLedger(soroban, startLedger, filters);
+    if (estado) {
+      estado.rpcLatencyMs = Date.now() - inicioRpc;
+      estado.ultimaActualizacion = new Date().toISOString();
+    }
+    if (!resp) break;
+
+    const records = resp.events ?? resp.records ?? [];
+    const ultimoLedger = resp.latestLedger ?? startLedger;
+    if (estado) estado.ultimoLedger = ultimoLedger;
+
+    const fallo = await procesarEventos(records, deps);
+    if (fallo) return fallo;
+
+    // Una página llena puede cortar un ledger a la mitad: ese ledger se vuelve
+    // a pedir. Si no está llena, el cursor marca hasta dónde buscó el RPC, que
+    // en rangos largos puede quedar antes del último ledger.
+    const llena = records.length >= LIMITE_EVENTOS;
+    const ledgerCursor = ledgerDeCursor(resp.cursor);
+    if (ledgerCursor != null) {
+      siguiente = Math.min(llena ? ledgerCursor : ledgerCursor + 1, ultimoLedger + 1);
+    } else {
+      siguiente = llena ? records.at(-1).ledger : ultimoLedger + 1;
+    }
+
+    if (saveCursor) {
+      // Si no se puede guardar, solo se releen ledgers tras un reinicio.
+      try {
+        await saveCursor(siguiente);
+      } catch (err) {
+        logger.error('[processor] No se pudo persistir el cursor', { ledger: siguiente, err });
+      }
+    }
+
+    if (ledgerCursor == null || resp.cursor === token || (!llena && siguiente > ultimoLedger)) break;
+    token = resp.cursor;
+  }
+
   if (estado) {
     estado.ledgerAtascado = null;
     estado.ciclosAtascado = 0;
   }
-
-  const cursor = resp.cursor ?? (resp.latestLedger != null ? resp.latestLedger + 1 : startLedger);
-  // Persist the cursor only after every event in the batch was written.
-  if (saveCursor) await saveCursor(cursor);
-  return { ok: true, cursor };
+  return { ok: true, cursor: siguiente };
 }

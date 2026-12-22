@@ -14,68 +14,30 @@ process.env.ETHERFUSE_API_KEY = 'test-etherfuse-secret';
 vi.mock('@supabase/supabase-js', () => {
   const _mockSub = {
     _activeTable: null,
-    _isInsert: false,
-    _isDelete: false,
-    _walletFilter: null,
-    _grantedAtFilter: null,
     _data: null,
     _error: null,
-    _rateLimitRecords: [],
 
     from: vi.fn().mockImplementation(function(table) {
       this._activeTable = table;
-      this._isInsert = false;
-      this._isDelete = false;
-      this._walletFilter = null;
-      this._grantedAtFilter = null;
       return this;
     }),
     rpc:    vi.fn(),
     select: vi.fn().mockReturnThis(),
     order:  vi.fn().mockReturnThis(),
     limit:  vi.fn().mockReturnThis(),
-    eq:     vi.fn().mockImplementation(function(col, val) {
-      if (col === 'wallet') {
-        this._walletFilter = val;
-      } else if (col === 'granted_at') {
-        this._grantedAtFilter = val;
-      }
-      return this;
-    }),
+    eq:     vi.fn().mockReturnThis(),
     gte:    vi.fn().mockReturnThis(),
     lte:    vi.fn().mockReturnThis(),
     range:  vi.fn().mockReturnThis(),
     in:     vi.fn().mockReturnThis(),
     single: vi.fn().mockReturnThis(),
-    insert: vi.fn().mockImplementation(function(row) {
-      this._isInsert = true;
-      if (this._activeTable === 'faucet_rate_limit') {
-        this._rateLimitRecords.push({
-          wallet: row.wallet,
-          granted_at: new Date().toISOString(),
-        });
-      }
+    insert: vi.fn().mockImplementation(function() {
       return this;
     }),
     delete: vi.fn().mockImplementation(function() {
-      this._isDelete = true;
       return this;
     }),
     then: vi.fn().mockImplementation(function(resolve) {
-      if (this._activeTable === 'faucet_rate_limit') {
-        if (this._isDelete) {
-          const idx = this._rateLimitRecords.findIndex(r => r.wallet === this._walletFilter && r.granted_at === this._grantedAtFilter);
-          if (idx !== -1) {
-            this._rateLimitRecords.splice(idx, 1);
-          }
-          return Promise.resolve({ error: null }).then(resolve);
-        }
-        if (!this._isInsert) {
-          // It's a select
-          const filtered = this._rateLimitRecords.filter(r => r.wallet === this._walletFilter);
-          return Promise.resolve({ data: filtered, error: null }).then(resolve);
-        }
-      }
       return Promise.resolve({ data: this._data, error: this._error }).then(resolve);
     }),
   };
@@ -179,15 +141,10 @@ describe('api.js REST Endpoints', () => {
     vi.clearAllMocks();
     mockSupabase.from.mockImplementation(function(table) {
       this._activeTable = table;
-      this._isInsert = false;
-      this._isDelete = false;
-      this._walletFilter = null;
-      this._grantedAtFilter = null;
       return this;
     });
     mockSupabase._data  = null;
     mockSupabase._error = null;
-    mockSupabase._rateLimitRecords.length = 0;
   });
 
   // ── misc ────────────────────────────────────────────────────────────────

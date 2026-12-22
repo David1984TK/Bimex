@@ -8,6 +8,21 @@ const supabase = createClient(
 
 export let supabaseOk = true;
 
+/**
+ * Rol de una clave de Supabase ('anon', 'service_role'), o null si no se puede
+ * saber. Cubre las claves JWT y las nuevas `sb_publishable_` / `sb_secret_`.
+ */
+export function rolDeClaveSupabase(clave) {
+  if (!clave) return null;
+  if (clave.startsWith('sb_publishable_')) return 'anon';
+  if (clave.startsWith('sb_secret_')) return 'service_role';
+  try {
+    return JSON.parse(Buffer.from(clave.split('.')[1], 'base64url').toString()).role ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function conRetry(fn, maxIntentos = 3, baseDelayMs = 500) {
   for (let intento = 1; intento <= maxIntentos; intento++) {
     try {
@@ -26,45 +41,22 @@ export async function conRetry(fn, maxIntentos = 3, baseDelayMs = 500) {
   }
 }
 
-export async function upsertProyecto(proyecto) {
+/**
+ * Guarda un evento y todos sus efectos (proyecto, aportación, audit_log) en una
+ * sola transacción, mediante la función SQL `registrar_evento_indexado`.
+ * `eventoNuevo` es false si el evento ya estaba indexado; en ese caso no se
+ * aplica nada, así que reintentar es seguro.
+ */
+export async function registrarEvento({ evento, proyecto, aportacion, audit }) {
   return conRetry(async () => {
-    // reclamar_yield sends a delta, not an absolute value — increment in DB
-    if (proyecto.yield_entregado_delta != null) {
-      const { id, yield_entregado_delta } = proyecto;
-      const { error } = await supabase.rpc('incrementar_yield_entregado', {
-        p_id: id,
-        p_delta: yield_entregado_delta,
-      });
-      if (error) throw error;
-      return;
-    }
-    const { error } = await supabase
-      .from('proyectos')
-      .upsert(proyecto, { onConflict: 'id' });
+    const { data, error } = await supabase.rpc('registrar_evento_indexado', {
+      p_evento: evento,
+      p_proyecto: proyecto ?? null,
+      p_aportacion: aportacion ?? null,
+      p_audit: audit ?? null,
+    });
     if (error) throw error;
-  });
-}
-
-export async function upsertAportacion(aportacion) {
-  return conRetry(async () => {
-    const { error } = await supabase
-      .from('aportaciones')
-      .upsert(aportacion, { onConflict: 'proyecto_id,contribuidor' });
-    if (error) throw error;
-  });
-}
-
-export async function insertEvento(evento) {
-  return conRetry(async () => {
-    // Ignore duplicate tx_hash (idempotent re-indexing). Request count so
-    // we can detect whether this event was actually inserted or was a
-    // duplicate — needed to make yield increments idempotent on reprocessing.
-    const { count, error } = await supabase
-      .from('eventos')
-      .upsert(evento, { onConflict: 'tx_hash', ignoreDuplicates: true, count: 'exact' });
-    if (error) throw error;
-    const eventoNuevo = count == null ? true : count > 0;
-    return { eventoNuevo };
+    return { eventoNuevo: data === true };
   });
 }
 
@@ -116,15 +108,6 @@ export async function countEventsLastHour() {
     .gt('timestamp', oneHourAgo);
   if (error) throw error;
   return count ?? 0;
-}
-
-export async function insertAuditLog(audit) {
-  return conRetry(async () => {
-    const { error } = await supabase
-      .from('audit_log')
-      .upsert(audit, { onConflict: 'tx_hash', ignoreDuplicates: true });
-    if (error) throw error;
-  });
 }
 
 /**

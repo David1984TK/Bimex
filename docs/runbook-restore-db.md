@@ -89,7 +89,7 @@ This runbook defines the step-by-step procedure to restore the Bimex Supabase da
 | Condition | Choose |
 |-----------|--------|
 | Data loss < 24 hours old | **Backup restore** (fastest, closest RPO) |
-| Backup corrupt or unavailable | **Stellar reindex** (100% accurate, slower) |
+| Backup corrupt or unavailable | **Stellar reindex** (only recent ledgers, see its limitations) |
 | Specific table corruption | **Partial restore** + reindex for affected data |
 | Total Supabase loss | **Recreate Supabase instance** → run schema → restore backup → reindex for catch-up |
 
@@ -353,7 +353,9 @@ If the restored database has issues:
 
 ### How it works
 
-The Stellar blockchain is the **source of truth** for all platform data. The indexer (`bimex-indexer/index.js`) continuously polls Soroban RPC for on-chain events and persists them to Supabase. The `reindex.js` script replays this process from any starting ledger.
+The Stellar blockchain is the **source of truth** for all platform data. The indexer (`bimex-indexer/index.js`) continuously polls Soroban RPC for on-chain events and persists them to Supabase. The `reindex.js` script replays this process from any ledger the RPC still keeps.
+
+> **The RPC only keeps a recent window of ledgers.** Older events cannot be recovered this way, so a reindex does not replace a backup. The script prints the available range and refuses to run `--clear` when it would lose data.
 
 ### Procedure
 
@@ -380,10 +382,10 @@ psql "$SUPABASE_DB_URL" -c "SELECT count(*) FROM eventos;"
 
 | Data Source | Recoverable via reindex? | Notes |
 |-------------|------------------------|-------|
-| `proyectos` | ✅ Yes | Reconstructed from `crear_proyecto` events |
-| `aportaciones` | ✅ Yes | Reconstructed from `contribuir` events |
-| `eventos` | ✅ Yes | Directly from Soroban event logs |
-| `audit_log` | ✅ Yes | Admin actions emit on-chain events |
+| `proyectos` | ⚠️ Partial | `estado` and `yield_entregado` only: the contract emits no event on project creation, so `nombre`, `meta` and `dueno` need a backup |
+| `aportaciones` | ⚠️ Within the RPC window | Added up from `aportar` and `retiro` events |
+| `eventos` | ⚠️ Within the RPC window | Directly from Soroban event logs |
+| `audit_log` | ⚠️ Within the RPC window | Admin actions emit on-chain events |
 | `proyecto_evidencia` | ❌ No | Stored in Supabase only (evidence uploads) |
 | `user_notifications` | ❌ No | User-submitted email preferences |
 | `reportes_mensuales` | ❌ No | Derived data (can be regenerated) |

@@ -151,7 +151,9 @@ Esto mostrará:
 
 #### 3. Re-indexación Completa
 
-**⚠️ ADVERTENCIA**: Esto borrará todos los datos existentes.
+**⚠️ ADVERTENCIA**: `--clear` borra `aportaciones` y `eventos`, y pone `yield_entregado` en 0. El RPC solo conserva
+una ventana reciente de ledgers; si ya no cubre los eventos indexados, el script se niega a borrar. En ese caso
+restaura desde un backup.
 
 ```bash
 # Opción 1: Limpiar y re-indexar desde ledger específico
@@ -303,7 +305,7 @@ Salida:
 3. **Actualizar .env con nuevas credenciales**
    ```bash
    SUPABASE_URL=https://new-project.supabase.co
-   SUPABASE_KEY=new_anon_key
+   SUPABASE_KEY=new_service_role_key
    ```
 
 4. **Re-indexar desde blockchain**

@@ -27,9 +27,8 @@ try {
     { name: 'Has --clear option', test: reindexContent.includes('--clear') },
     { name: 'Has --from-ledger option', test: reindexContent.includes('--from-ledger') },
     { name: 'Has clearDatabase function', test: reindexContent.includes('async function clearDatabase') },
-    { name: 'Has processTransaction function', test: reindexContent.includes('async function processTransaction') },
-    { name: 'Has reindexBatch function', test: reindexContent.includes('async function reindexBatch') },
-    { name: 'Has progress reporting', test: reindexContent.includes('printProgress') },
+    { name: 'Has processEvent function', test: reindexContent.includes('async function processEvent') },
+    { name: 'Has reindexBatch function', test: reindexContent.includes('function reindexBatch') },
     { name: 'Has summary reporting', test: reindexContent.includes('printSummary') },
     { name: 'Handles SIGINT', test: reindexContent.includes("process.on('SIGINT'") },
   ];

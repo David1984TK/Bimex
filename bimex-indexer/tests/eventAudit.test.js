@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
+import { rpc, xdr, nativeToScVal, scValToNative, Address } from '@stellar/stellar-sdk';
 import {
   parseEvent,
   TOPIC_TO_EVENT,
@@ -60,21 +62,27 @@ describe('Event Schema & Audit Tests (Contrato ↔ Indexer)', () => {
     expect(filters.length).toBeGreaterThan(0);
     expect(filters.length).toBeLessThanOrEqual(5);
 
+    const libRs = fs.readFileSync(path.resolve(process.cwd(), '../bimex/contracts/bimex/src/lib.rs'), 'utf8');
+    const alternativas = [];
     for (const f of filters) {
       expect(f.type).toBe('contract');
       expect(f.contractIds).toEqual([CONTRACT_ID]);
-      expect(f.topics.length).toBe(2);
+      expect(f.topics.length).toBeLessThanOrEqual(5);
+      alternativas.push(...f.topics);
+    }
 
-      // Segmento 0: <= 4 matchers en base64
-      expect(f.topics[0].length).toBeLessThanOrEqual(4);
-      for (const matcher of f.topics[0]) {
-        expect(typeof matcher).toBe('string');
-        // Valid base64 check
-        expect(/^[A-Za-z0-9+/=]+$/.test(matcher)).toBe(true);
-      }
-
-      // Segmento 1: comodín '*'
-      expect(f.topics[1]).toEqual(['*']);
+    // Cada alternativa es [símbolo, '*', ...] con tantos segmentos como topics
+    // publica el contrato: el RPC no devuelve el evento si el número difiere.
+    const porSimbolo = Object.fromEntries(alternativas.map(([sym, ...resto]) => {
+      expect(resto.every(x => x === '*')).toBe(true);
+      return [scValToNative(xdr.ScVal.fromXDR(sym, 'base64')), resto.length + 1];
+    }));
+    const publicaciones = [...libRs.matchAll(/env\.events\(\)\.publish\(\s*\(([^;]*?)\),\s*(?:\(|[a-z_]+,\s*\)|env)/g)];
+    expect(publicaciones.length).toBeGreaterThanOrEqual(9);
+    for (const [, topics] of publicaciones) {
+      const simbolo = /symbol_short!\("([^"]+)"\)/.exec(topics)[1];
+      const segmentos = topics.split(',').filter(x => x.trim()).length;
+      expect(porSimbolo[simbolo], `segmentos de '${simbolo}'`).toBe(segmentos);
     }
   });
 
@@ -93,7 +101,7 @@ describe('Event Schema & Audit Tests (Contrato ↔ Indexer)', () => {
       proyecto_id: 10,
       contribuidor: 'GDLCJGQLXZGDAAT5QGRF6FM2MBEER3FPYGCSVPXYL47G2ABIOX2M2S6K',
       monto: '50000000',
-      timestamp: '1791939000',
+      timestamp: '2026-10-14T00:50:00.000Z',
     });
 
     // 2. Validar evento adm_chg
@@ -129,41 +137,83 @@ describe('Event Schema & Audit Tests (Contrato ↔ Indexer)', () => {
       }),
     };
 
-    const insertEvento = vi.fn().mockResolvedValue({ eventoNuevo: true });
-    const upsertProyecto = vi.fn().mockResolvedValue();
-    const upsertAportacion = vi.fn().mockResolvedValue();
-    const insertAuditLog = vi.fn().mockResolvedValue();
-    const notificarClientes = vi.fn();
+    const registrarEvento = vi.fn().mockResolvedValue({ eventoNuevo: true });
 
     const result = await processBatch(5183145, {
       soroban,
       contractId: CONTRACT_ID,
-      insertEvento,
-      upsertProyecto,
-      upsertAportacion,
-      insertAuditLog,
-      notificarClientes,
+      registrarEvento,
+      notificarClientes: vi.fn(),
     });
 
     expect(result.ok).toBe(true);
-    expect(insertEvento).toHaveBeenCalledTimes(3);
-    expect(upsertAportacion).toHaveBeenCalledTimes(1);
-    expect(upsertAportacion).toHaveBeenCalledWith(
-      expect.objectContaining({
-        proyecto_id: 10,
-        contribuidor: 'GDLCJGQLXZGDAAT5QGRF6FM2MBEER3FPYGCSVPXYL47G2ABIOX2M2S6K',
-        monto: '50000000',
-      })
-    );
+    const registrados = registrarEvento.mock.calls.map(([p]) => p);
+    expect(registrados).toHaveLength(3);
+    expect(registrados[0].aportacion).toMatchObject({
+      proyecto_id: 10,
+      contribuidor: 'GDLCJGQLXZGDAAT5QGRF6FM2MBEER3FPYGCSVPXYL47G2ABIOX2M2S6K',
+      monto: '50000000',
+    });
+    expect(registrados.map(p => p.audit?.action)).toEqual([undefined, 'adm_chg', 'prop_upg']);
+    // Todo viaja como JSON a Supabase: un BigInt haría fallar la escritura.
+    expect(() => JSON.stringify(registrados)).not.toThrow();
+  });
 
-    // adm_chg and prop_upg both generate audit_log entries
-    expect(insertAuditLog).toHaveBeenCalledTimes(2);
-    expect(insertAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'adm_chg' })
-    );
-    expect(insertAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'prop_upg' })
-    );
+  it('indexa a través del cliente real del SDK contra un RPC que aplica los filtros', async () => {
+    const contrato = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM';
+    const backer = 'GDLCJGQLXZGDAAT5QGRF6FM2MBEER3FPYGCSVPXYL47G2ABIOX2M2S6K';
+    const b64 = v => v.toXDR('base64');
+    const evento = {
+      type: 'contract',
+      ledger: 100,
+      ledgerClosedAt: '2026-10-13T23:30:00Z',
+      contractId: contrato,
+      id: '0000000429496729600-0000000001',
+      txHash: 'ab'.repeat(32),
+      topic: [b64(xdr.ScVal.scvSymbol('aportar')), b64(new Address(backer).toScVal())],
+      value: b64(xdr.ScVal.scvVec([
+        nativeToScVal(7, { type: 'u32' }),
+        nativeToScVal(50000000n, { type: 'i128' }),
+        nativeToScVal(1791934200n, { type: 'u64' }),
+      ])),
+    };
+    const coincide = ({ filters }) => filters.some(f => f.topics.some(segmentos =>
+      segmentos.length === evento.topic.length && segmentos.every((m, i) => m === '*' || m === evento.topic[i])));
+
+    const peticiones = [];
+    const servidor = http.createServer(async (req, res) => {
+      let cuerpo = '';
+      for await (const parte of req) cuerpo += parte;
+      const { id, params } = JSON.parse(cuerpo);
+      peticiones.push(params);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        result: { latestLedger: 200, cursor: '0000000863288426495-4294967295', events: coincide(params) ? [evento] : [] },
+      }));
+    });
+    await new Promise(r => servidor.listen(0, '127.0.0.1', r));
+
+    try {
+      const registrarEvento = vi.fn().mockResolvedValue({ eventoNuevo: true });
+      const result = await processBatch(100, {
+        soroban: new rpc.Server(`http://127.0.0.1:${servidor.address().port}`, { allowHttp: true }),
+        contractId: contrato,
+        registrarEvento,
+        notificarClientes: vi.fn(),
+      });
+
+      expect(result).toEqual({ ok: true, cursor: 201 });
+      expect(peticiones).toHaveLength(1);
+      expect(peticiones[0]).toMatchObject({ startLedger: 100, pagination: { limit: 200 } });
+      expect(JSON.parse(JSON.stringify(registrarEvento.mock.calls[0][0]))).toMatchObject({
+        evento: { fn_name: 'aportar', data: [7, '50000000', '1791934200'] },
+        aportacion: { proyecto_id: 7, contribuidor: backer, monto: '50000000', timestamp: '2026-10-13T23:30:00.000Z' },
+      });
+    } finally {
+      await new Promise(r => servidor.close(r));
+    }
   });
 
   it('retrocompatibilidad: soporta el formato legado "contribuir"', () => {

@@ -166,9 +166,14 @@ jobs:
             echo "==> Applying $f"
             psql -v ON_ERROR_STOP=1 -f "$f"
           done
-      - name: Test proyectos totals trigger
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/total_aportado_test.sql
-      - name: Verify audit_log RLS
+      - name: Run SQL tests
+        run: |
+          set -euo pipefail
+          for f in $(find supabase/tests -maxdepth 1 -name '*.sql' | sort); do
+            echo "==> Testing $f"
+            psql -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Verify RLS
         run: psql -v ON_ERROR_STOP=1 -f bimex-indexer/verify_rls.sql
 
   indexer:
