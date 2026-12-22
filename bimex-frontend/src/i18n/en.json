@@ -662,16 +662,18 @@
     "alianzas": {
       "label": "For companies, foundations and universities",
       "title": "Fund social impact without giving your capital away",
-      "subtitle": "Your organization contributes MXNe, the yield funds the project and your capital is returned at closing. No one-way donation, with auditable on-chain evidence.",
+      "subtitle": "Your organization contributes MXNe, the yield funds the project and you can withdraw your capital from the contract. With auditable on-chain evidence.",
       "heroLink": "Do you represent a company or foundation? →",
       "b1Title": "Recoverable budget",
-      "b1Desc": "Contributed capital returns in full to your organization when the project ends; only the yield (CETES + AMM) goes to impact.",
+      "b1Desc": "Your capital is not donated: your organization withdraws it with its own wallet. Only the yield (CETES + AMM) goes to impact.",
       "b2Title": "Verifiable impact, not promises",
       "b2Desc": "Every project publishes documents on IPFS, milestones and on-chain movements: evidence ready for your sustainability report or annual review.",
       "b3Title": "Support from start to finish",
       "b3Desc": "We guide you through wallet setup, project selection and impact reporting. No prior crypto experience needed.",
       "cta": "Talk to the partnerships team",
-      "ctaNote": "We reply within 2 business days. We also work with universities and foundations."
+      "ctaNote": "We reply within 2 business days. We also work with universities and foundations.",
+      "riskNote": "Contributing involves risk, including possible loss of capital.",
+      "riskLink": "Read the legal notices"
     },
     "footerTagline": "Hack+ Alebrije · Stellar · CDMX 2025 · Built with Soroban & MXNe",
     "footerNews": "Changelog"

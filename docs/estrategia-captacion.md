@@ -35,7 +35,7 @@ este segmento.
 | 1 | **Empresas RSE/ESG y fundaciones empresariales** (PRIORIDAD 1) | "Donar capital es de un solo uso y difícil de reportar" | Capital recuperable al cierre; el rendimiento financia el proyecto; evidencia on-chain e IPFS para memoria anual/ESG | LinkedIn + prospección por correo a áreas de sostenibilidad/RSE (lista de 50 cuentas) | Alianzas con consultoras ESG, cámaras (COPARMEX/CANACINTRA), eventos de sostenibilidad | "Hablar con el equipo de alianzas" (`mailto:alianzas@bimex.app`) | **5 reuniones calificadas/mes** y **2 acuerdos de capital o patrocinio por trimestre** | Costo por reunión calificada; ticket promedio comprometido (MXNe); TVL institucional; tasa de renovación a un segundo proyecto |
 | 2 | **Fundaciones, OSC y cooperativas** (creadores de proyecto) | Sin acceso a crédito bancario; procesos de donataria largos | Financiamiento sin deuda ni dilución; onboarding guiado (ver `plan-alianzas.md`) | Convocatorias y red de incubadoras (Sistema B, Ashoka, fundaciones locales) | Referidos de aliados, LinkedIn, webinars | "Postula tu proyecto" (formulario/contacto) | **3 proyectos en pipeline calificado/mes** | Tiempo de onboarding ≤ 21 días; ≥ 80% de proyectos que alcanzan meta; reportes de hitos entregados a tiempo |
 | 3 | **Universidades y centros de investigación** | Presupuestos de vinculación limitados; poca conexión con estudiantes | Proyectos de investigación/impacto financiados con rendimiento; comunidad estudiantil como contribuyente | Oficinas de vinculación/emprendimiento y coordinaciones de sostenibilidad | Hackatones y ferias estudiantiles, profesores impulsores, newsletter universitaria | "Proponer proyecto universitario" / charla informativa | **2 convenios o cartas de intención/trimestre** y **1 proyecto universitario en pipeline** | Contribuyentes nuevos por campus; asistencia a charlas; proyectos postulados por periodo |
-| 4 | **Comunidades de ahorro y CETES** (no cripto-nativos) | "No sé de cripto, tengo miedo de perder mi dinero" | Rendimiento de referencia CETES (~9.45%) + AMM; capital retirable; sin registro ni KYC; educación guiada | Contenido educativo (blog/newsletter) y comunidades de finanzas personales/CETES | Webinars, WhatsApp/Telegram, referidos, SEO | "Aprende cómo funciona" + "Conecta tu wallet" | **Tasa de conversión landing → wallet conectada ≥ 8%** | CPL del canal; contribuyentes nuevos/mes; % que completa primer depósito; tasa de retiro antes de cierre |
+| 4 | **Comunidades de ahorro y CETES** (no cripto-nativos) | "No sé de cripto, tengo miedo de perder mi dinero" | Rendimiento de referencia CETES (~9.45%) + AMM; capital retirable; sin KYC/AML formal; educación guiada | Contenido educativo (blog/newsletter) y comunidades de finanzas personales/CETES | Webinars, WhatsApp/Telegram, referidos, SEO | "Aprende cómo funciona" + "Conecta tu wallet" | **Tasa de conversión landing → wallet conectada ≥ 8%** | CPL del canal; contribuyentes nuevos/mes; % que completa primer depósito; tasa de retiro antes de cierre |
 
 > **Nota de priorización:** los cuatro segmentos tienen retención y KPIs definidos;
 > el 1 es el foco del trimestre. Los segmentos 2–4 se atienden con contenido y
@@ -59,9 +59,10 @@ Lectura:
 - Una empresa RSE puede colocar capital en MXNe, recuperarlo al cierre y usar el
   rendimiento como financiamiento del proyecto. Eso resuelve su objeción de
   "presupuesto de un solo uso" y le da un reporte verificable.
-- Además, la empresa puede actuar como creadora de proyecto o como patrocinadora
-  (ver Mecanismo C en `docs/modelo-sostenibilidad.md`), lo que abre dos vías de
-  ingreso/alianza en la misma cuenta.
+- Además, la empresa puede actuar como creadora de proyecto y pagar por revisión
+  prioritaria o un listado destacado (Mecanismo C en `docs/modelo-sostenibilidad.md`,
+  propuesto y aún no implementado), lo que abre dos vías de ingreso/alianza en la misma
+  cuenta.
 - El ciclo de compra es más corto que en fundaciones (que suelen depender de
   comités o donatarias) y el ticket es mayor que en comunidades de ahorro.
 
@@ -75,9 +76,11 @@ Lectura:
   contrato, trazabilidad on-chain, reporte de hitos por proyecto.
 - **Objeciones:**
   - *"¿Es una criptomoneda volátil?"* → Se opera con MXNe (stablecoin 1:1 al peso)
-    y el contrato es auditable; el capital no se expone a volatilidad.
-  - *"¿Y si el proyecto falla?"* → Si no alcanza la meta, los fondos se devuelven
-    automáticamente; el capital del contribuyente permanece recuperable.
+    y el contrato es auditable. No hay exposición a la volatilidad de una cripto, pero sí
+    riesgos del emisor, del protocolo y del AMM; no prometer "sin riesgo".
+  - *"¿Y si el proyecto falla?"* → El capital queda en el contrato y cada contribuyente
+    lo retira firmando con su wallet (`retirar_principal`); no se devuelve solo. No es una
+    garantía: existen riesgos de protocolo y de liquidación (ver `marco-legal-mexico.md`).
   - *"¿Cómo lo reporto en sostenibilidad?"* → Certificado de impacto + historial
     on-chain + documentos del proyecto para anexar a la memoria anual.
 - **Oferta de entrada:** sesión de 30 minutos + piloto con un proyecto y monto
@@ -101,7 +104,7 @@ Lectura:
 ### Segmento 4 — Comunidades CETES/ahorro
 
 - **Mensaje:** "Tu ahorro en CETES, ahora también financia proyectos sociales."
-- **Prueba:** tasa CETES en vivo, retiro libre, sin registro ni KYC.
+- **Prueba:** tasa CETES en vivo, retiro libre, sin KYC/AML formal.
 - **Objeción:** "no sé de cripto" → guía paso a paso de Freighter y simulador de
   impacto antes de conectar.
 
