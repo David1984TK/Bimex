@@ -140,6 +140,23 @@ bash scripts/aprobar-proyecto-piloto.sh
 
 ---
 
+### 4. configurar-branch-protection.sh
+
+Aplica (o actualiza) la branch protection de `main`: checks de CI requeridos y
+review obligatorio de CODEOWNERS (#336). Requiere `gh` autenticado con permisos de
+admin del repo.
+
+**Uso:**
+```bash
+bash scripts/configurar-branch-protection.sh --dry-run   # ver payload
+bash scripts/configurar-branch-protection.sh             # aplicar
+bash scripts/configurar-branch-protection.sh --show      # ver config actual
+```
+
+Detalle completo, checks requeridos y troubleshooting: `docs/branch-protection.md`.
+
+---
+
 ## Flujo completo
 
 ### Paso 1: Preparar documentos

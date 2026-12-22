@@ -22,7 +22,7 @@ Gracias por aportar. Bimex recibe contribuciones de mucha gente distinta (waves,
 
 - Usa la plantilla (`.github/PULL_REQUEST_TEMPLATE.md`) — no la borres.
 - **Si tu PR resuelve un issue, escribe `Closes #NN` en la descripción.** GitHub cierra el issue automáticamente al mergear. Si tu cambio es una versión adaptada/reaplicada del trabajo de otra persona (ver sección siguiente), el `Closes #NN` debe ir en **tu** PR, no solo en el original.
-- El CI (`Contrato Soroban`, `Frontend React`, `Indexer Node.js`, `CodeQL`, y `Playwright E2E` si aplica) debe estar en verde antes de pedir review. Un PR con CI en rojo no se mergea, sin excepciones — mergear con CI roto rompe `main`, que despliega automáticamente a producción vía Vercel.
+- El CI (`Contrato Soroban`, `Frontend React`, `Indexer Node.js`, `CodeQL`, y `Playwright E2E`) debe estar en verde antes de pedir review. Un PR con CI en rojo no se mergea, sin excepciones — mergear con CI roto rompe `main`, que despliega automáticamente a producción vía Vercel. Estos checks son **obligatorios** por la branch protection de `main` (ver `docs/branch-protection.md`), junto con la revisión del CODEOWNER definido en `.github/CODEOWNERS`.
 - Si tu rama quedó atrás de `main`, actualízala (rebase o merge) antes de pedir review — no dejes que se acumulen conflictos.
 
 ## Si tu PR no se puede mergear directo

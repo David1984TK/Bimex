@@ -53,6 +53,7 @@
 | [Runbook: Fallos de dependencias](runbook-dependencias.md) | Procedimientos para los cuatro modos de fallo de dependencias (postmortem 2026-07-14) |
 | [Runbook: Disaster Recovery](disaster-recovery.md) | Recuperación de datos del indexer ante pérdida de Supabase |
 | [Runbook: Proxy /api en producción](activar-proxy-indexer-produccion.md) | Activar el proxy del indexer en producción — paso pendiente del issue #338 |
+| [Runbook: Branch protection en `main`](branch-protection.md) | Regla de protección de `main`: checks de CI requeridos + review de CODEOWNERS (#336) |
 
 ## 🧪 Entorno Staging
 

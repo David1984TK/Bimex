@@ -1,8 +1,9 @@
 # CODEOWNERS — revisor por defecto para cada área del repo.
 # Ver https://docs.github.com/articles/about-code-owners
 #
-# Esto NO aplica solo hasta que se active "Require review from Code Owners"
-# en Settings → Branches → Branch protection rules para `main`.
+# Este archivo solo bloquea merges cuando está activo "Require review from Code
+# Owners" en la branch protection de `main`. La regla y cómo aplicarla están en
+# docs/branch-protection.md (issue #336).
 
 # Default: todo pasa por el owner del repo si no hay regla más específica abajo.
 *                     @David1984TK
@@ -10,5 +11,15 @@
 # Contrato Soroban — lógica financiera, requiere revisión extra.
 /bimex/               @David1984TK
 
+# Frontend React.
+/bimex-frontend/      @David1984TK
+
+# Indexer de eventos on-chain.
+/bimex-indexer/       @David1984TK
+
 # CI/CD, dependabot, y este mismo archivo de ownership.
 /.github/             @David1984TK
+
+# Documentación operativa y scripts (incluye el runbook de branch protection).
+/docs/                @David1984TK
+/scripts/             @David1984TK
