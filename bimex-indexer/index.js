@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import http from 'node:http';
 import { rpc } from '@stellar/stellar-sdk';
-import { upsertProyecto, upsertAportacion, insertEvento, insertAuditLog, getLastIndexedLedger, countEventsLastHour, supabaseOk, getProyecto, getTotalAportado, insertProjectEvent } from './database.js';
+import { upsertProyecto, upsertAportacion, insertEvento, insertAuditLog, getLastIndexedLedger, getIndexerLedger, setIndexerLedger, countEventsLastHour, supabaseOk, getProyecto, insertProjectEvent } from './database.js';
 import { notificarClientes, getSseMetrics } from './sse.js';
 import { setCorsHeaders } from './api.js'; // start HTTP + SSE server in the same process
 import { processBatch } from './processor.js';
@@ -61,6 +61,14 @@ http.createServer(async (req, res) => {
 
 async function getStartLedger() {
   if (START_LEDGER > 0) return START_LEDGER;
+  // Explicit cursor from indexer_state (#480): survives ledgers that produced
+  // no contract events, so a restart does not rescan them.
+  const stored = await getIndexerLedger();
+  if (stored != null) {
+    estadoIndexer.ultimoLedger = stored;
+    return stored;
+  }
+  // First run after upgrading: fall back to the last event ledger.
   const last = await getLastIndexedLedger();
   if (last) {
     estadoIndexer.ultimoLedger = last;
@@ -81,15 +89,11 @@ async function runOnce(startLedger) {
     insertAuditLog,
     notificarClientes,
     estado: estadoIndexer,
-    // Funding-milestone notifications: read the project with its up-to-date
-    // raised total (sum of aportaciones) and queue an email event.
-    obtenerProyecto: async (id) => {
-      const proyecto = await getProyecto(id);
-      if (!proyecto) return null;
-      const totalAportado = await getTotalAportado(id);
-      return { ...proyecto, total_aportado: totalAportado };
-    },
+    // Funding-milestone notifications: single read of proyectos. The
+    // aportaciones trigger keeps total_aportado up to date (#481).
+    obtenerProyecto: getProyecto,
     registrarEventoProyecto: insertProjectEvent,
+    saveCursor: setIndexerLedger,
   });
   if (result.ok) return result.cursor;
   return result.retryFromLedger;

@@ -237,7 +237,7 @@ alcanza, la invocación revierte y el principal permanece intacto.
 | Control | Where implemented | Status |
 |---|---|---|
 | TTL renewal run | Permissionless `renovar_ttl_*` transactions scheduled by operations | Required before Mainnet |
-| Database schema with constraints | `schema.sql` | ✅ |
+| Database schema with constraints | `supabase/migrations/` | ✅ |
 | Backup/restore scripts | `bimex-indexer/scripts/` | ✅ |
 | CI testing for contract and frontend | `.github/workflows/ci.yml` | ✅ |
 | Dependabot / lockfile monitoring | `package-lock.json`, `Cargo.lock` | ✅ |

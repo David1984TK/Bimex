@@ -39,7 +39,7 @@ RESET ROLE;
 SELECT count(*) AS forged_rows FROM audit_log WHERE action = 'forged_by_anon';
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- Correct policy (as defined in schema.sql):
+-- Correct policy (as defined in supabase/migrations/20260101000000_baseline.sql):
 --
 --   alter table audit_log enable row level security;
 --   create policy "Allow public read" on audit_log for select using (true);

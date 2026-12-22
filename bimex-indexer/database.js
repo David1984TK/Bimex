@@ -81,6 +81,34 @@ export async function getLastIndexedLedger() {
   });
 }
 
+/**
+ * Reads the persisted indexer cursor from `indexer_state` (#480).
+ * `last_ledger` is the next ledger to request. Returns null on first run.
+ */
+export async function getIndexerLedger(id = 'default') {
+  return conRetry(async () => {
+    const { data, error } = await supabase
+      .from('indexer_state')
+      .select('last_ledger')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.last_ledger ?? null;
+  });
+}
+
+/**
+ * Persists the indexer cursor after a successful batch (#480).
+ */
+export async function setIndexerLedger(ledger, id = 'default') {
+  return conRetry(async () => {
+    const { error } = await supabase
+      .from('indexer_state')
+      .upsert({ id, last_ledger: ledger, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+    if (error) throw error;
+  });
+}
+
 export async function countEventsLastHour() {
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count, error } = await supabase.from('eventos')
@@ -101,7 +129,9 @@ export async function insertAuditLog(audit) {
 
 /**
  * Reads the project fields used by funding-milestone notifications
- * (`COLUMNAS_PROYECTO_HITOS`). Returns `null` when it does not exist.
+ * (`COLUMNAS_PROYECTO_HITOS`). `total_aportado` is maintained by the
+ * `aportaciones` trigger (#481), so this is a single-row read with no scan of
+ * `aportaciones`. Returns `null` when the project does not exist.
  */
 export async function getProyecto(id) {
   return conRetry(async () => {
@@ -116,24 +146,8 @@ export async function getProyecto(id) {
 }
 
 /**
- * Sum of a project's active contributions, used to detect funding-milestone
- * crossings. `aportaciones` holds one row per contributor, so the sum is the
- * project's total raised.
- */
-export async function getTotalAportado(proyectoId) {
-  return conRetry(async () => {
-    const { data, error } = await supabase
-      .from('aportaciones')
-      .select('monto')
-      .eq('proyecto_id', proyectoId);
-    if (error) throw error;
-    return (data ?? []).reduce((sum, row) => sum + Number(row.monto ?? 0), 0);
-  });
-}
-
-/**
  * Queues a notification event for the email pipeline (Resend) via the
- * `project_events` table. See `supabase/migration_notifications.sql`.
+ * `project_events` table. See `supabase/migrations/`.
  */
 export async function insertProjectEvent(evento) {
   return conRetry(async () => {

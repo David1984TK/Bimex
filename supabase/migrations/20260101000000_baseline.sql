@@ -1,5 +1,22 @@
--- Bimex Indexer Schema
--- Run in Supabase SQL editor or as a migration
+-- Baseline: consolidated schema of the Bimex Supabase project before #480.
+-- Built from the historical files:
+--   bimex-indexer/schema.sql
+--   bimex-indexer/supabase/migration_notifications.sql
+--   bimex-indexer/supabase/migration_reporte_mensual.sql
+-- This is the single source of truth for the database schema.
+-- Every later change to the schema must be a new migration in this folder.
+
+-- Supabase creates this publication by default; create it for plain Postgres
+-- (CI / local verification) when it is missing.
+do $$
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    create publication supabase_realtime;
+  end if;
+end
+$$;
+
+-- ─── Core tables ─────────────────────────────────────────────────────────────
 
 create table if not exists proyectos (
   id              integer primary key,
@@ -33,7 +50,7 @@ create table if not exists eventos (
   timestamp   timestamptz
 );
 
--- Index for fast lookups
+-- Indexes for fast lookups (duplicates are removed in later migrations).
 create index if not exists eventos_tipo_idx         on eventos(tipo);
 create index if not exists eventos_ledger_idx       on eventos(ledger desc);
 create index if not exists aportaciones_proj_idx    on aportaciones(proyecto_id);
@@ -66,7 +83,7 @@ create table if not exists audit_log (
 -- Row Level Security to enforce immutability and write-authenticity.
 alter table audit_log enable row level security;
 
--- Public transparency: anyone may read the audit log.
+drop policy if exists "Allow public read" on audit_log;
 create policy "Allow public read" on audit_log for select using (true);
 
 -- Only the indexer's service role may write. The frontend ships the anon key
@@ -75,6 +92,7 @@ create policy "Allow public read" on audit_log for select using (true);
 -- the Supabase REST API. The service role bypasses RLS, so scoping the insert
 -- policy `to service_role` (and revoking the default table grants below) means
 -- anon/authenticated inserts are denied. See #301.
+drop policy if exists "Only service role can insert" on audit_log;
 create policy "Only service role can insert" on audit_log
   for insert to service_role with check (true);
 
@@ -82,15 +100,18 @@ create policy "Only service role can insert" on audit_log
 -- to the public API roles so they cannot write even if a policy regresses.
 revoke insert, update, delete on audit_log from anon, authenticated;
 
--- No policies for update or delete means they are implicitly denied for everyone.
-
 create index if not exists idx_audit_log_block_time on audit_log (block_time desc);
 create index if not exists idx_audit_log_actor_address on audit_log (actor_address);
 create index if not exists idx_audit_log_action on audit_log (action);
 
--- Legacy `faucet_rate_limit` table: removed by migration
--- supabase/migrations/20261221_rate_limit_retention.sql (#485). POST /faucet has
--- always been limited through rate_limit_buckets (enforceFixedWindowRateLimit).
+-- Faucet Rate Limit
+create table if not exists faucet_rate_limit (
+  wallet text not null,
+  granted_at timestamptz not null default now(),
+  ip_hash text,
+  primary key (wallet, granted_at)
+);
+create index if not exists idx_faucet_rate_limit_wallet on faucet_rate_limit (wallet, granted_at desc);
 
 -- Success Stories Evidence
 create table if not exists proyecto_evidencia (
@@ -107,7 +128,7 @@ create table if not exists proyecto_evidencia (
 create index if not exists idx_evidencia_proyecto on proyecto_evidencia (proyecto_id);
 create index if not exists idx_evidencia_tipo on proyecto_evidencia (tipo);
 
--- ─── IP Rate Limiting ────────────────────────────────────────────────────
+-- ─── IP Rate Limiting ────────────────────────────────────────────────────────
 -- Shared fixed-window buckets for horizontally scaled API instances.
 
 create table if not exists rate_limit_buckets (
@@ -250,74 +271,116 @@ as $$
   where connection_id = p_connection_id;
 $$;
 
--- Retention policy (#485):
---   rate_limit_buckets         -> rows expired for more than p_bucket_grace (default 1 day)
---   rate_limit_sse_connections -> rows with expires_at < now() (live slots heartbeat)
---   rate_limit_blocked_events  -> rows older than p_blocked_log_retention (default 30 days)
---
--- Deletes at most one batch (p_batch_size, capped at 10000) per table per call and
--- returns the deleted counts. The indexer runs jobs/limpiezaRateLimit.js periodically
--- and calls this RPC until `done` is true, so no single call holds long locks.
-create or replace function cleanup_rate_limit_data(
-  p_blocked_log_retention interval default interval '30 days',
-  p_bucket_grace interval default interval '1 day',
-  p_batch_size integer default 1000
-)
-returns jsonb
-language plpgsql
+create or replace function cleanup_rate_limit_data(p_blocked_log_retention interval default interval '30 days')
+returns void
+language sql
 as $$
-declare
-  v_now timestamptz := now();
-  v_batch integer := coalesce(nullif(p_batch_size, 0), 1000);
-  v_buckets integer := 0;
-  v_sse integer := 0;
-  v_blocked integer := 0;
+  delete from rate_limit_buckets where expires_at < now() - interval '1 day';
+  delete from rate_limit_sse_connections where expires_at < now();
+  delete from rate_limit_blocked_events where created_at < now() - p_blocked_log_retention;
+$$;
+
+-- ─── Notification system ─────────────────────────────────────────────────────
+
+create table if not exists user_notifications (
+  wallet_address        text primary key,
+  email                 text not null,
+  notifications_enabled boolean not null default true,
+  created_at            timestamptz not null default now(),
+  updated_at            timestamptz not null default now()
+);
+
+create or replace function set_updated_at()
+returns trigger language plpgsql as $$
 begin
-  if v_batch < 1 then
-    v_batch := 1000;
-  end if;
-  if v_batch > 10000 then
-    v_batch := 10000;
-  end if;
-
-  with victims as (
-    select ctid
-    from rate_limit_buckets
-    where expires_at < v_now - p_bucket_grace
-    limit v_batch
-  )
-  delete from rate_limit_buckets b
-  using victims v
-  where b.ctid = v.ctid;
-  get diagnostics v_buckets = row_count;
-
-  with victims as (
-    select ctid
-    from rate_limit_sse_connections
-    where expires_at < v_now
-    limit v_batch
-  )
-  delete from rate_limit_sse_connections c
-  using victims v
-  where c.ctid = v.ctid;
-  get diagnostics v_sse = row_count;
-
-  with victims as (
-    select ctid
-    from rate_limit_blocked_events
-    where created_at < v_now - p_blocked_log_retention
-    limit v_batch
-  )
-  delete from rate_limit_blocked_events e
-  using victims v
-  where e.ctid = v.ctid;
-  get diagnostics v_blocked = row_count;
-
-  return jsonb_build_object(
-    'buckets', v_buckets,
-    'sse', v_sse,
-    'blocked', v_blocked,
-    'done', (v_buckets < v_batch and v_sse < v_batch and v_blocked < v_batch)
-  );
+  new.updated_at = now();
+  return new;
 end;
 $$;
+
+drop trigger if exists trg_user_notifications_updated_at on user_notifications;
+create trigger trg_user_notifications_updated_at
+  before update on user_notifications
+  for each row execute function set_updated_at();
+
+create table if not exists project_events (
+  id             bigserial primary key,
+  event_type     text not null,   -- proyecto_aprobado | proyecto_rechazado | meta_alcanzada | hito_fondeo | yield_disponible | retiro_principal
+  project_id     integer not null,
+  project_name   text not null,
+  owner_wallet   text not null,
+
+  payload        jsonb,
+  notified_at    timestamptz,     -- null = pending, set when email sent
+  created_at     timestamptz not null default now()
+);
+
+create index if not exists idx_project_events_notified
+  on project_events (notified_at)
+  where notified_at is null;
+
+create index if not exists idx_project_events_owner
+  on project_events (owner_wallet);
+
+alter table user_notifications enable row level security;
+
+drop policy if exists "owner can upsert own preferences" on user_notifications;
+create policy "owner can upsert own preferences"
+  on user_notifications
+  for all
+  using (true)
+  with check (true);
+
+alter table project_events enable row level security;
+
+drop policy if exists "service role full access" on project_events;
+create policy "service role full access"
+  on project_events
+  for all
+  using (true)
+  with check (true);
+
+-- ─── Monthly reports ─────────────────────────────────────────────────────────
+
+create table if not exists reportes_mensuales (
+  id              bigserial primary key,
+  wallet_address  text not null references user_notifications(wallet_address),
+  periodo         text not null,
+  enviado_at      timestamptz not null default now(),
+  unique(wallet_address, periodo)
+);
+
+create index if not exists idx_reportes_mensuales_periodo
+  on reportes_mensuales (periodo);
+
+create index if not exists idx_reportes_mensuales_wallet
+  on reportes_mensuales (wallet_address);
+
+create table if not exists yield_snapshots (
+  id              bigserial primary key,
+  contribuidor    text not null,
+  proyecto_id     integer not null references proyectos(id),
+  periodo         text not null,
+  yield_calculado numeric not null,
+  created_at      timestamptz not null default now(),
+  unique(contribuidor, proyecto_id, periodo)
+);
+
+create index if not exists idx_yield_snapshots_contribuidor
+  on yield_snapshots (contribuidor);
+
+create index if not exists idx_yield_snapshots_periodo
+  on yield_snapshots (periodo);
+
+alter table user_notifications add column if not exists locale text not null default 'es';
+
+alter table reportes_mensuales enable row level security;
+alter table yield_snapshots enable row level security;
+
+drop policy if exists "service role full access reportes" on reportes_mensuales;
+create policy "service role full access reportes"
+  on reportes_mensuales for all using (true) with check (true);
+
+drop policy if exists "service role full access snapshots" on yield_snapshots;
+create policy "service role full access snapshots"
+  on yield_snapshots for all using (true) with check (true);

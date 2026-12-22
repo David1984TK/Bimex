@@ -300,7 +300,7 @@ describe('api.js REST Endpoints', () => {
     });
   });
 
-  // ── GET /cetes-rate ───────────────────────────────────────────────────────
+  // ── GET /cetes-rate ──────────────────────────────────────────────────────
   describe('GET /cetes-rate', () => {
     it('fetches the CETES rate server-side and caches successful responses', async () => {
       const fetchMock = vi.fn().mockResolvedValue({
@@ -490,8 +490,8 @@ describe('api.js REST Endpoints', () => {
     it('returns computed stats with Cache-Control', async () => {
       const proyectosData = {
         data: [
-          { estado: 'EtapaInicial', total_aportado: '1000', yield_entregado: '50',  meta: '5000' },
-          { estado: 'Liberado',     total_aportado: '2000', yield_entregado: '100', meta: '2000' },
+          { estado: 'EtapaInicial', total_aportado: '1000', total_recaudado: '1000', yield_entregado: '50',  meta: '5000' },
+          { estado: 'Liberado',     total_aportado: '0',    total_recaudado: '2000', yield_entregado: '100', meta: '2000' },
         ],
         error: null,
       };
@@ -658,7 +658,7 @@ describe('api.js REST Endpoints', () => {
         if (table === 'proyectos') {
           return makeTrackedChain({
             data: [
-              { id: 42, nombre: 'Proyecto 42', estado: 'Liberado', total_aportado: '100', yield_entregado: '10' },
+              { id: 42, nombre: 'Proyecto 42', estado: 'Liberado', total_aportado: '0', total_recaudado: '100', yield_entregado: '10' },
             ],
             error: null,
           });
@@ -688,6 +688,7 @@ describe('api.js REST Endpoints', () => {
       expect(Array.isArray(res.body)).toBe(true);
       expect(res.body.length).toBe(1);
       expect(res.body[0].id).toBe(42);
+      expect(res.body[0].total_contribuido).toBe(100);
 
       // Verify scoping: both aportaciones and eventos MUST be scoped with .in('proyecto_id', [42])
       const scopedAport = inCalls.find(c => c.col === 'proyecto_id' && c.vals.includes(42));
@@ -744,7 +745,7 @@ describe('api.js REST Endpoints', () => {
         chain.in = vi.fn().mockReturnValue(chain);
         chain.order = vi.fn().mockReturnValue(chain);
         const data = tabla === 'proyectos'
-          ? [{ id: 42, nombre: 'P42', meta: '500', estado: 'Liberado', yield_entregado: '10', created_at: '2026-01-01' }]
+          ? [{ id: 42, nombre: 'P42', meta: '500', estado: 'Liberado', yield_entregado: '10', created_at: '2026-01-01', total_recaudado: '100' }]
           : tabla === 'aportaciones'
             ? [{ proyecto_id: 42, monto: '100', retirado: true }]
             : [];
@@ -755,11 +756,12 @@ describe('api.js REST Endpoints', () => {
       const res = await req({ path: '/impacto', method: 'GET' });
       expect(res.status).toBe(200);
       expect(selects).toEqual({
-        proyectos: ['id,nombre,meta,estado,yield_entregado,created_at'],
+        proyectos: ['id,nombre,meta,estado,yield_entregado,created_at,total_recaudado'],
         aportaciones: ['proyecto_id,monto,retirado'],
         eventos: ['tipo,data,tx_hash,timestamp'],
       });
       // Los campos calculados no dependen de las columnas descartadas.
+      expect(res.body[0].total_recaudado).toBeUndefined();
       expect(res.body[0]).toMatchObject({
         id: 42,
         nombre: 'P42',
@@ -791,23 +793,23 @@ describe('Unit: isPositiveInt', () => {
 });
 
 describe('Unit: isStellarAddress', () => {
-  it('accepts a valid 56-char G… address', () => {
+  it('accepts a valid 56-char G… address', async () => {
     expect(isStellarAddress('GABC234567ABCDEF234567ABCDEF234567ABCDEF234567ABCDEF2345')).toBe(true);
   });
-  it('rejects lowercase letters', () => {
+  it('rejects lowercase letters', async () => {
     expect(isStellarAddress('gabc234567abcdef234567abcdef234567abcdef234567abcdef2345')).toBe(false);
   });
-  it("rejects strings that don't start with G", () => {
+  it("rejects strings that don't start with G", async () => {
     expect(isStellarAddress('SABC234567ABCDEF234567ABCDEF234567ABCDEF234567ABCDEF2345')).toBe(false);
   });
-  it('rejects short strings', () => {
+  it('rejects short strings', async () => {
     expect(isStellarAddress('GABC')).toBe(false);
   });
-  it('rejects non-strings', () => {
+  it('rejects non-strings', async () => {
     expect(isStellarAddress(123)).toBe(false);
     expect(isStellarAddress(null)).toBe(false);
   });
-  it('rejects a plain word', () => {
+  it('rejects a plain word', async () => {
     expect(isStellarAddress('no-es-direccion')).toBe(false);
   });
 });

@@ -20,6 +20,37 @@ El indexer es un servicio en Node.js que realiza polling del RPC de Stellar para
    npm start
    ```
 
+## Esquema de base de datos y migraciones
+
+La única fuente de verdad del esquema es `supabase/migrations/` (en la raíz del repo).
+Los archivos históricos `bimex-indexer/schema.sql` y `bimex-indexer/supabase/*.sql`
+se eliminaron en #480; su contenido está en la migración baseline.
+
+- Crear una migración nueva: `supabase migration new <nombre>` y editarla en
+  `supabase/migrations/<timestamp>_<nombre>.sql`.
+- Probar localmente: `supabase start && supabase db reset`.
+- Aplicar en staging/producción: `supabase link` + `supabase db push` (con backup reciente).
+- Rollback: escribir una migración nueva que deshaga el cambio, o restaurar el backup
+  con `docs/runbook-restore-db.md`.
+
+Flujo completo, verificación de equivalencia del baseline y precauciones antes de
+constraints: [`docs/migraciones-supabase.md`](../docs/migraciones-supabase.md).
+
+## Cursor del indexer
+
+El indexer guarda su cursor en la tabla `indexer_state` (columna `last_ledger`, que
+contiene el siguiente ledger a consultar). Se escribe al final de cada batch exitoso
+y se lee al arrancar; si la tabla está vacía, usa `max(eventos.ledger) + 1` como
+fallback. Así no vuelve a escanear ledgers que no produjeron eventos del contrato.
+
+## Totales de proyectos
+
+`proyectos.total_aportado` (capital activo) y `proyectos.total_recaudado` (total
+histórico recaudado) los mantiene un trigger sobre `aportaciones`
+(`supabase/migrations/20261221000300_total_aportado_trigger.sql`, #481). Para los
+hitos de financiamiento, `getProyecto()` lee `total_aportado` directamente de
+`proyectos` en una sola consulta. La semántica completa está en `docs/api.md`.
+
 ## CORS
 
 El indexer solo acepta solicitudes cross-origin desde orígenes conocidos definidos en la variable de entorno `ALLOWED_ORIGINS` (coma-separados, sin espacios).
@@ -59,7 +90,7 @@ curl http://localhost:3001/health
   "txProcesadas": 42,
   "ultimaActualizacion": "2026-05-30T11:20:00.000Z",
   "supabaseOk": true,
-  "rpcLatencyMs: 145
+  "rpcLatencyMs": 145
 }
 ```
 
