@@ -1,12 +1,12 @@
 // Genera la imagen OG dinámica por proyecto: /api/og?id=42
 //
-// Runtime edge de Vercel (@vercel/og requiere edge). Sin JSX: satori acepta
-// elementos como objetos planos { type, props }.
+// Runtime Node, no edge: Vercel empaqueta @vercel/og con sharp (~18 MB con
+// gzip) y el límite de una función edge es de 1 a 4 MB según el plan. Con edge
+// fallaba todo el despliegue. Sin JSX: satori acepta elementos como objetos
+// planos { type, props }.
 // Si falta INDEXER_URL o falla la consulta, redirige al og-image.png genérico
 // para que los crawlers nunca reciban una imagen rota.
 import { ImageResponse } from "@vercel/og";
-
-export const config = { runtime: "edge" };
 
 const ANCHO = 1200;
 const ALTO = 630;
@@ -177,7 +177,8 @@ function tarjeta(proyecto) {
   };
 }
 
-export default async function GET(request) {
+// Export con nombre: en runtime Node el export default recibe (req, res).
+export async function GET(request) {
   const id = Number(new URL(request.url).searchParams.get("id"));
   const proyecto = await obtenerProyecto(id);
 
