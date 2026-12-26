@@ -33,6 +33,10 @@ export const WHITELIST = [
     file: "src/stellar/contrato.js",
     reason: "Capa de transporte e integración con Soroban SDK. Los errores técnicos que lanza son atrapados y traducidos al usuario en la UI por parsearError() (src/utils/errores.js).",
   },
+  {
+    file: "src/utils/notificaciones.js",
+    reason: "Los textos en español son el mensaje que firma la wallet. El indexer lo reconstruye para verificar la firma, así que no puede variar con el idioma.",
+  },
 ];
 
 // ── Señales de texto en español ──────────────────────────────────────────────

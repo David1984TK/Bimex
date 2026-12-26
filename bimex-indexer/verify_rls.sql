@@ -25,7 +25,7 @@ begin
     foreach t in array array[
       'proyectos', 'aportaciones', 'eventos', 'proyecto_evidencia', 'audit_log', 'indexer_state',
       'rate_limit_buckets', 'rate_limit_blocked_events', 'rate_limit_sse_connections',
-      'project_events', 'reportes_mensuales', 'yield_snapshots'
+      'project_events', 'reportes_mensuales', 'yield_snapshots', 'user_notifications'
     ] loop
       if not (select relrowsecurity from pg_class where oid = t::regclass) then
         raise exception 'RLS desactivado en %', t;
@@ -46,7 +46,7 @@ begin
     -- 2. Las tablas internas tampoco se pueden leer.
     foreach t in array array[
       'indexer_state', 'rate_limit_buckets', 'rate_limit_blocked_events',
-      'rate_limit_sse_connections', 'project_events', 'reportes_mensuales', 'yield_snapshots'
+      'rate_limit_sse_connections', 'project_events', 'reportes_mensuales', 'yield_snapshots', 'user_notifications'
     ] loop
       if has_table_privilege(rol, t, 'SELECT') then
         raise exception '% puede leer %', rol, t;

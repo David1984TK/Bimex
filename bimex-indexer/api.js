@@ -12,6 +12,7 @@ import {
   getRateLimitConfig,
 } from './rateLimiter.js';
 import { handleIpfsUpload } from './ipfsProxy.js';
+import { aplicarSolicitud, validarSolicitud } from './preferenciasNotificacion.js';
 import {
   GRANULARIDADES,
   GRANULARIDAD_POR_DEFECTO,
@@ -332,6 +333,35 @@ async function route(req, res) {
     const result = await handleIpfsUpload(req);
     if (result.error) return json(req, res, result.status, { error: result.error });
     return json(req, res, result.status, result.data);
+  }
+
+  // POST /notificaciones — requiere la firma de la wallet dueña de la preferencia.
+  if (req.method === 'POST' && parts[0] === 'notificaciones' && !parts[1]) {
+    const limite = await enforceFixedWindowRateLimit(req, res, {
+      scope: 'notificaciones',
+      route: '/notificaciones',
+      key: buildIpRateLimitKey('notificaciones', getClientIp(req)),
+      limit: 20,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!limite.allowed)
+      return rateLimitExceeded(req, res, limite, 'Demasiadas solicitudes. Intenta de nuevo más tarde.');
+
+    let body;
+    try { body = await readBody(req, res); }
+    catch (e) {
+      if (e.statusCode === 413) return;
+      return json(req, res, 400, { error: e.message });
+    }
+
+    const solicitud = validarSolicitud(body);
+    if (solicitud.error) return json(req, res, solicitud.status, { error: solicitud.error });
+
+    try {
+      return json(req, res, 200, await aplicarSolicitud(supabase, solicitud.datos));
+    } catch (e) {
+      return errorInterno(req, res, '[notificaciones]', e, 'Error interno del servidor');
+    }
   }
 
   if (req.method !== 'GET') return json(req, res, 405, { error: 'Method not allowed' });
