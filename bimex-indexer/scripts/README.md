@@ -6,7 +6,8 @@ Scripts para backup, restauración y re-indexación del indexer de Bimex.
 
 ### 🔄 reindex.js - Re-indexación desde Blockchain
 
-Re-construye el estado completo de la base de datos desde las transacciones on-chain en Stellar.
+Vuelve a indexar los eventos on-chain con la misma lógica que el indexer. Solo alcanza los ledgers que el RPC
+conserva (una ventana reciente); lo anterior se recupera desde un backup.
 
 **Uso**:
 ```bash
@@ -26,13 +27,13 @@ node scripts/reindex.js
 **Opciones**:
 - `--dry-run`: Muestra qué se indexaría sin escribir a la base de datos
 - `--from-ledger N`: Inicia desde el ledger N (sobrescribe START_LEDGER)
-- `--clear`: Borra todos los datos antes de re-indexar (⚠️ DESTRUCTIVO)
+- `--clear`: Borra `aportaciones` y `eventos` y pone `yield_entregado` en 0 antes de re-indexar (⚠️ DESTRUCTIVO).
+  Se cancela si el RPC ya no conserva todos los eventos indexados. No borra `proyectos` ni `audit_log`
 
 **Cuándo usar**:
-- Pérdida total de datos en Supabase
-- Migración a nueva base de datos
+- Huecos recientes en `eventos` o `aportaciones`
 - Verificación de integridad de datos
-- Datos corruptos sin backup confiable
+- Datos recientes corruptos sin backup confiable
 
 **Tiempo estimado**: 
 - ~1-5 minutos por cada 100,000 ledgers (depende del RPC)

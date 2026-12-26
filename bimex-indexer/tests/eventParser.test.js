@@ -40,7 +40,7 @@ describe('eventParser.js', () => {
       proyecto_id: 42,
       contribuidor: 'GDSTINATIONWALLET',
       monto: '5000000',
-      timestamp: '1700000000'
+      timestamp: '2023-11-14T22:13:20.000Z'
     });
     expect(result.proyecto).toBeNull();
   });
@@ -76,7 +76,7 @@ describe('eventParser.js', () => {
       contribuidor: 'contribuidor_addr',
       monto: '8000',
       retirado: true,
-      timestamp: 'null'
+      timestamp: null
     });
   });
 

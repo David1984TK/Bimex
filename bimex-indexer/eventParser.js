@@ -69,6 +69,24 @@ function normalizeArgs(data) {
   return [parsed];
 }
 
+/**
+ * Convierte los valores nativos del SDK a algo que JSON puede representar:
+ * los i128/u64 llegan como BigInt (JSON.stringify lanza TypeError) y los
+ * BytesN como Buffer.
+ */
+function aJson(valor) {
+  if (typeof valor === 'bigint') return valor.toString();
+  if (valor instanceof Uint8Array) return Buffer.from(valor).toString('hex');
+  if (Array.isArray(valor)) return valor.map(aJson);
+  return valor;
+}
+
+/** El contrato publica timestamps unix en segundos; las columnas son timestamptz. */
+function aTimestampIso(valor, porDefecto) {
+  if (valor == null || !/^\d+$/.test(String(valor))) return porDefecto;
+  return new Date(Number(valor) * 1000).toISOString();
+}
+
 function getContractId(event) {
   const cid = event.contractId ?? event.contract_id;
   if (!cid) return null;
@@ -108,7 +126,7 @@ function parseEventRecord(event, contractId) {
     tipo,
     contract_id: contractId,
     fn_name: topic,
-    data: args,
+    data: aJson(args),
     ledger: event.ledger,
     timestamp,
     tx_hash: event.txHash || event.tx_hash || event.transaction_hash || event.transactionHash || null,
@@ -123,7 +141,7 @@ function parseEventRecord(event, contractId) {
       proyecto_id:  Number(args[0]),
       contribuidor: String(actor),
       monto:        String(args[1]),
-      timestamp:    String(args[2] ?? timestamp),
+      timestamp:    aTimestampIso(args[2], timestamp),
     };
   } else if (topic === 'yield') {
     proyecto = {
@@ -136,7 +154,7 @@ function parseEventRecord(event, contractId) {
       contribuidor: String(actor),
       monto:        String(args[1]),
       retirado:     true,
-      timestamp:    String(args[2] ?? timestamp),
+      timestamp:    aTimestampIso(args[2], timestamp),
     };
   } else if (topic === 'aprobar') {
     proyecto = { id: Number(args[0]), estado: 'EtapaInicial' };

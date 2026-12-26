@@ -110,13 +110,20 @@ if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   exit 0
 fi
 
-require_gh
+# --dry-run solo imprime el payload: no necesita gh ni permisos.
+if [[ "${1:-}" != "--dry-run" ]]; then
+  require_gh
+fi
 TARGET_REPO="$(resolve_repo)"
 build_checks
 
 if [[ "${1:-}" == "--show" ]]; then
-  echo "Configuración actual de $TARGET_REPO@$BRANCH:"
-  gh api "repos/$TARGET_REPO/branches/$BRANCH/protection"
+  echo "Reglas activas por rulesets en $TARGET_REPO@$BRANCH:"
+  gh api "repos/$TARGET_REPO/rules/branches/$BRANCH"
+  echo
+  echo "Branch protection clásica de $TARGET_REPO@$BRANCH:"
+  gh api "repos/$TARGET_REPO/branches/$BRANCH/protection" \
+    || echo "(no se pudo leer: sin configurar (404) o sin permisos de admin (403))"
   exit 0
 fi
 

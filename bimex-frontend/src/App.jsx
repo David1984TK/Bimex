@@ -992,7 +992,7 @@ function Landing({ autoConectar, onConectado, onTransparencia, onCasosDeExito, o
         id="alianzas-institucionales"
         aria-labelledby="alianzas-titulo"
         className="landing-section"
-        style={{ padding: "64px 40px", background: "var(--bg)", borderTop: "1px solid var(--border)" }}
+        style={{ scrollMarginTop: 100, padding: "64px 40px", background: "var(--bg)", borderTop: "1px solid var(--border)" }}
       >
         <div style={{ maxWidth: 1120, margin: "0 auto" }}>
           <div style={{ marginBottom: 32 }}>
@@ -1024,6 +1024,12 @@ function Landing({ autoConectar, onConectado, onTransparencia, onCasosDeExito, o
               {t("landing.alianzas.ctaNote")}
             </span>
           </div>
+          <p style={{ color: "var(--muted)", fontSize: "0.8rem", lineHeight: 1.6, margin: "20px 0 0" }}>
+            {t("landing.alianzas.riskNote")}{" "}
+            <button type="button" onClick={onAvisosLegalesMexico} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "var(--text)", textDecoration: "underline", cursor: "pointer" }}>
+              {t("landing.alianzas.riskLink")}
+            </button>
+          </p>
         </div>
       </section>
 

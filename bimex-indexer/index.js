@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import http from 'node:http';
 import { rpc } from '@stellar/stellar-sdk';
-import { upsertProyecto, upsertAportacion, insertEvento, insertAuditLog, getLastIndexedLedger, getIndexerLedger, setIndexerLedger, countEventsLastHour, supabaseOk, getProyecto, insertProjectEvent } from './database.js';
+import { registrarEvento, rolDeClaveSupabase, getLastIndexedLedger, getIndexerLedger, setIndexerLedger, countEventsLastHour, supabaseOk, getProyecto, insertProjectEvent } from './database.js';
 import { notificarClientes, getSseMetrics } from './sse.js';
 import { setCorsHeaders } from './api.js'; // start HTTP + SSE server in the same process
 import { processBatch } from './processor.js';
@@ -83,10 +83,7 @@ async function runOnce(startLedger) {
   const result = await processBatch(startLedger, {
     soroban,
     contractId: CONTRACT_ID,
-    insertEvento,
-    upsertProyecto,
-    upsertAportacion,
-    insertAuditLog,
+    registrarEvento,
     notificarClientes,
     estado: estadoIndexer,
     // Funding-milestone notifications: single read of proyectos. The
@@ -100,7 +97,19 @@ async function runOnce(startLedger) {
 }
 
 async function run() {
-  let cursor = await getStartLedger();
+  if (rolDeClaveSupabase(process.env.SUPABASE_KEY) === 'anon') {
+    logger.error('SUPABASE_KEY es la clave anon: con RLS activo el indexer no puede escribir. Usa la clave service_role.');
+  }
+
+  let cursor = null;
+  while (cursor == null) {
+    try {
+      cursor = await getStartLedger();
+    } catch (err) {
+      logger.error('No se pudo leer el cursor inicial, se reintentará (¿faltan migraciones?)', { err });
+      await new Promise(r => setTimeout(r, POLL_INTERVAL));
+    }
+  }
   logger.info('Bimex indexer starting', { ledger: cursor });
 
   while (true) {

@@ -77,7 +77,7 @@ Verificación reproducible:
    supabase db reset        # aplica todas las migraciones en orden
    ```
    El job `Esquema Supabase` de `.github/workflows/ci.yml` hace la misma verificación en cada PR
-   (Postgres 17 efímero + `supabase/ci_bootstrap.sql` + todas las migraciones + `verify_rls.sql`).
+   (Postgres 17 efímero + `supabase/ci_bootstrap.sql` + todas las migraciones + `supabase/tests/*.sql` + `verify_rls.sql`).
 4. Aplicar en staging:
    ```bash
    supabase link --project-ref <REF_STAGING>
@@ -92,6 +92,26 @@ Verificación reproducible:
    supabase db push --dry-run   # revisar SQL pendiente
    supabase db push
    ```
+
+## Orden de despliegue de las migraciones de diciembre de 2026
+
+1. **Respaldo reciente y verificado.** Sin él, no sigas.
+2. **Cambia `SUPABASE_KEY` del indexer a la clave `service_role`** y reinícialo.
+   `20261222000100_rls_tablas_indexer.sql` activa RLS: con la clave anon, el indexer deja de poder
+   escribir. Al arrancar, el indexer registra un error si detecta la clave anon.
+3. **Aplica las migraciones** (`supabase db push`).
+4. **Despliega el código del indexer después.** Necesita `indexer_state`, `proyectos.total_recaudado` y
+   `registrar_evento_indexado`. Si se despliega antes, no pierde eventos (reintenta hasta que existan), pero fallan los
+   endpoints que leen `total_recaudado`.
+   El indexer anterior sigue funcionando con las migraciones aplicadas.
+5. Ejecuta `bimex-indexer/verify_rls.sql`: falla si un rol público puede escribir o leer lo que no debe.
+
+### Montos anteriores
+
+Antes de `registrar_evento_indexado`, cada aportación adicional reemplazaba el monto previo del
+contribuidor en lugar de sumarse. La migración **no** corrige esas filas: `eventos` no guarda quién aportó.
+Compáralas con `obtener_aportacion` del contrato y corrige `aportaciones.monto`; el trigger ajusta los
+totales del proyecto.
 
 ## Antes de aplicar constraints en producción
 
@@ -124,7 +144,7 @@ Para revertir un cambio:
 ## Indexer y cursor
 
 `20261221000200_indexer_state.sql` crea `indexer_state (id, last_ledger, updated_at)`.
-El indexer escribe el cursor al final de cada batch exitoso (`processBatch` → `saveCursor`) y lo lee
+El indexer escribe el cursor tras cada página procesada (`processBatch` → `saveCursor`) y lo lee
 al arrancar en `getStartLedger()`, con fallback a `max(eventos.ledger) + 1` si la tabla está vacía.
 
 ## Totales de proyectos (`total_aportado` y `total_recaudado`)
@@ -135,12 +155,14 @@ al arrancar en `getStartLedger()`, con fallback a `max(eventos.ledger) + 1` si l
 - `proyectos.total_aportado` = **capital activo**: `sum(monto)` de las aportaciones con
   `retirado = false`. Es la misma semántica que `total_aportado` en el contrato.
 - `proyectos.total_recaudado` = **total histórico recaudado**: `sum(monto)` de todas las
-  aportaciones, incluidas las retiradas.
+  aportaciones, incluidas las retiradas. Quien retira y vuelve a aportar cuenta una sola vez, con el
+  monto nuevo.
 
 El trigger ajusta ambos valores en `insert`, `update` (incluido upsert sobre la misma fila
 `proyecto_id, contribuidor` y cambios de `monto` o `retirado`) y `delete`.
 
-La migración incluye un backfill idempotente que recalcula ambos columnas desde `aportaciones`.
+La migración incluye un backfill idempotente que recalcula ambas columnas desde `aportaciones`, con las escrituras
+a esa tabla bloqueadas mientras corre.
 En producción, ejecutar esa migración en una ventana controlada y coordinada con quien administra
 Supabase: el `update` bloquea las filas de `proyectos` mientras recalcula. Mientras no se aplique,
 los valores de `total_aportado` pueden estar desactualizados.

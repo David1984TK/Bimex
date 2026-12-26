@@ -4,6 +4,8 @@ El indexer es un servicio en Node.js que realiza polling del RPC de Stellar para
 
 ## Instalación y Configuración
 
+Requiere **Node.js 22 o superior**: con versiones anteriores el cliente de Supabase falla al arrancar.
+
 1. Ingresa a la carpeta del indexer:
    ```bash
    cd bimex-indexer
@@ -39,9 +41,23 @@ constraints: [`docs/migraciones-supabase.md`](../docs/migraciones-supabase.md).
 ## Cursor del indexer
 
 El indexer guarda su cursor en la tabla `indexer_state` (columna `last_ledger`, que
-contiene el siguiente ledger a consultar). Se escribe al final de cada batch exitoso
+contiene el siguiente ledger a consultar). Se escribe después de cada página procesada
 y se lee al arrancar; si la tabla está vacía, usa `max(eventos.ledger) + 1` como
 fallback. Así no vuelve a escanear ledgers que no produjeron eventos del contrato.
+
+El `cursor` que devuelve `getEvents` es otra cosa: un texto que solo sirve para pedir la
+página siguiente. No se persiste.
+
+El RPC solo conserva una ventana reciente de ledgers. Si el indexer estuvo detenido más
+tiempo, registra el hueco (`El RPC ya no conserva estos ledgers`) y sigue desde el más
+antiguo disponible: esos eventos no se indexan.
+
+## Registro de eventos
+
+Cada evento se guarda junto con sus efectos (proyecto, aportación, `audit_log`) en una sola
+transacción, con la función SQL `registrar_evento_indexado`. Si el evento ya existía no aplica
+nada, así que releer un ledger es seguro. `aportar` publica el monto de esa aportación, no el
+total del contribuidor: la función los suma.
 
 ## Totales de proyectos
 
@@ -111,7 +127,7 @@ Para garantizar la tolerancia a fallos ante caídas de red o cortes temporales d
 
 ## Retención y limpieza de tablas de rate limit (#485)
 
-Las tablas de rate limit en Supabase reciben escrituras en cada request/conexión, así que el indexer limpia periódicamente las filas vencidas con la función SQL `cleanup_rate_limit_data(...)` (definida en `schema.sql` y actualizada por la migración `supabase/migrations/20261221_rate_limit_retention.sql`).
+Las tablas de rate limit en Supabase reciben escrituras en cada request/conexión, así que el indexer limpia periódicamente las filas vencidas con la función SQL `cleanup_rate_limit_data(...)` (migración `supabase/migrations/20261221000400_rate_limit_retention.sql`).
 
 | Tabla | Retención | Detalle |
 | --- | --- | --- |
@@ -122,7 +138,7 @@ Las tablas de rate limit en Supabase reciben escrituras en cada request/conexió
 
 ### Cómo se programa
 
-- **En proceso (por defecto):** `index.js` arranca `jobs/limpiezaRateLimit.js` al iniciar y lo repite cada `RATE_LIMIT_CLEANUP_INTERVAL_MS` (default 6 h). No requiere `pg_cron` ni un cron externo.
+- **En proceso (por defecto):** `index.js` arranca `jobs/limpiezaRateLimit.js` al iniciar y lo repite cada `RATE_LIMIT_CLEANUP_INTERVAL_MS` (default 6 h). Si solo corres `api.js`, no hay limpieza automática: usa un cron externo. No requiere `pg_cron` ni un cron externo.
 - **Manual o cron externo:** `npm run limpieza-rate-limit` (o `node jobs/limpiezaRateLimit.js --dry-run`). Si se usa cron externo, poner `RATE_LIMIT_CLEANUP_ENABLED=false` para no duplicar.
 - La limpieza se hace **por lotes** (`RATE_LIMIT_CLEANUP_BATCH_SIZE`, default 1000 filas por tabla por llamada RPC) en un loop hasta que no quedan filas vencidas o se alcanza `RATE_LIMIT_CLEANUP_MAX_BATCHES` (default 50); cada llamada RPC es su propia transacción corta.
 
@@ -131,7 +147,7 @@ Variables de entorno (ver `.env.example`):
 | Variable | Default | Descripción |
 | --- | --- | --- |
 | `RATE_LIMIT_CLEANUP_ENABLED` | `true` | `false` desactiva el scheduler en proceso |
-| `RATE_LIMIT_CLEANUP_INTERVAL_MS` | `21600000` | intervalo del scheduler (6 h) |
+| `RATE_LIMIT_CLEANUP_INTERVAL_MS` | `21600000` | intervalo del scheduler (6 h; máx. 2147483647, ~24 días) |
 | `RATE_LIMIT_CLEANUP_BATCH_SIZE` | `1000` | filas borradas por tabla y por llamada (máx. 10000) |
 | `RATE_LIMIT_CLEANUP_MAX_BATCHES` | `50` | tope de llamadas RPC por ejecución |
 | `RATE_LIMIT_BLOCKED_RETENTION_DAYS` | `30` | retención de `rate_limit_blocked_events` |
@@ -151,4 +167,4 @@ Variables de entorno (ver `.env.example`):
    ```
    Devuelve `ok: true` y los conteos; si falla (Supabase caído, sin credenciales) sale con código 1.
 3. **En Supabase:** `select count(*) from rate_limit_buckets where expires_at < now() - interval '1 day';` debe quedar en 0 tras una ejecución; `select to_regclass('public.faucet_rate_limit');` debe devolver `null`.
-4. **Tests:** `npm run test:coverage` cubre el job con Supabase mockeado (`tests/limpiezaRateLimit.test.js`). El test SQL `supabase/tests/rate_limit_retention.test.sql` valida la función contra Postgres real (requiere `psql`).
+4. **Tests:** `npm run test:coverage` cubre el job con Supabase mockeado (`tests/limpiezaRateLimit.test.js`). El test SQL `supabase/tests/rate_limit_retention_test.sql` valida la función contra Postgres real y corre en el job `Esquema Supabase` de CI.

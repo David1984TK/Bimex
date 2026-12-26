@@ -231,7 +231,7 @@ Apply the migrations in `supabase/migrations/` (see `docs/migraciones-supabase.m
 - `cleanup_rate_limit_data(...)`: batched retention cleanup RPC (see below).
 
 The legacy `faucet_rate_limit` table is dropped by migration
-`supabase/migrations/20261221_rate_limit_retention.sql`; it had no writes in the
+`supabase/migrations/20261221000400_rate_limit_retention.sql`; it had no writes in the
 codebase (`POST /faucet` is limited through `rate_limit_buckets` via
 `enforceFixedWindowRateLimit`).
 
@@ -252,12 +252,13 @@ starts `jobs/limpiezaRateLimit.js`): first run at startup, then every
 `cleanup_rate_limit_data(p_blocked_log_retention, p_bucket_grace, p_batch_size)` in
 batches (default 1000 rows per table per call) until every table returns less than
 a batch, so each RPC call is its own short transaction and does not lock the tables.
+The scheduler lives in `index.js`: when only `api.js` runs, use an external cron.
 This avoids depending on `pg_cron`, which is not enabled by default on Supabase.
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `RATE_LIMIT_CLEANUP_ENABLED` | `true` | Set to `false` to disable the in-process scheduler (e.g. when an external cron runs the job). |
-| `RATE_LIMIT_CLEANUP_INTERVAL_MS` | `21600000` | Scheduler interval (6 hours). |
+| `RATE_LIMIT_CLEANUP_INTERVAL_MS` | `21600000` | Scheduler interval (6 hours; capped at 2147483647, ~24 days). |
 | `RATE_LIMIT_CLEANUP_BATCH_SIZE` | `1000` | Rows deleted per table per RPC call (capped at 10000). |
 | `RATE_LIMIT_CLEANUP_MAX_BATCHES` | `50` | Safety cap of RPC calls per run; leftovers are cleaned on the next tick. |
 | `RATE_LIMIT_BLOCKED_RETENTION_DAYS` | `30` | Retention for `rate_limit_blocked_events`. |

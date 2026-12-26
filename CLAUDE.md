@@ -34,6 +34,7 @@ scripts/                → Scripts de deploy y prueba
 - `VITE_ADMIN_ADDRESS` — wallet admin
 - `FAUCET_SECRET` (backend) — faucet testnet secret key, never VITE_ prefixed
 - `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` — notificaciones
+- `SUPABASE_KEY` (backend, `bimex-indexer/.env`) — clave **service_role**: las tablas del indexer tienen RLS y la anon no puede escribir. Nunca VITE_ prefixed
 - `PINATA_API_KEY` / `PINATA_SECRET` (backend, `bimex-indexer/.env`) — IPFS vía proxy `/ipfs-upload`, nunca VITE_ prefixed (opcional, fallback SHA-256)
 
 ## Cómo contribuir
@@ -50,4 +51,4 @@ Ver `CONTRIBUTING.md`: trunk-based (ramas cortas directo a `main`, sin `develop`
 
 ## Pendientes conocidos
 - **Indexer proxy en producción:** el rewrite `/api/*` y CSP `upgrade-insecure-requests` ya están en `bimex-frontend/vercel.json` (staging host-condicionado; ver `.env.example`). Falta un dominio productivo fijo del indexer — no metas un placeholder falso en `vercel.json` (ver PR #260, cerrado por eso; CI lo bloquea vía `scripts/check-vercel-proxy.mjs`). Al tenerlo: rewrite real + `VITE_API_URL=/api` y `VITE_INDEXER_URL=/api` en Vercel. Runbook completo: `docs/activar-proxy-indexer-produccion.md` (#338).
-- **Branch protection en `main`:** regla definida y script idempotente listo en `scripts/configurar-branch-protection.sh` (requeridos: `Contrato Soroban`, `Frontend React`, `Indexer Node.js`, `CodeQL`, `Playwright E2E – Chromium` + review de CODEOWNERS). Falta ejecutarlo una vez con una cuenta admin de GitHub — no se puede hacer vía PR. Runbook: `docs/branch-protection.md` (#336). Mientras `Include administrators` siga desmarcado (un solo CODEOWNER hoy), el admin puede hacer bypass; al agregar un segundo CODEOWNER, activar `ENFORCE_ADMINS=true`.
+- **Branch protection en `main`:** regla definida y script idempotente listo en `scripts/configurar-branch-protection.sh` (requeridos: `Contrato Soroban`, `Frontend React`, `Indexer Node.js`, `CodeQL`, `Playwright E2E – Chromium` + review de CODEOWNERS). Falta ejecutarlo una vez con una cuenta admin de GitHub — no se puede hacer vía PR. Mientras tanto solo rige el ruleset `Protect main`, que exige PR + 1 aprobación pero **ningún check de CI**. Runbook: `docs/branch-protection.md` (#336). Mientras `Include administrators` siga desmarcado (un solo CODEOWNER hoy), el admin puede hacer bypass; al agregar un segundo CODEOWNER, activar `ENFORCE_ADMINS=true`.

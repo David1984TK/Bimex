@@ -16,7 +16,7 @@ vi.mock('@supabase/supabase-js', () => {
 });
 
 // Import database.js after mocking
-import { conRetry, upsertProyecto, upsertAportacion, insertEvento, getLastIndexedLedger, getIndexerLedger, setIndexerLedger, getProyecto } from '../database.js';
+import { conRetry, registrarEvento, rolDeClaveSupabase, getLastIndexedLedger, getIndexerLedger, setIndexerLedger, getProyecto } from '../database.js';
 
 // Retrieve mocked client instance by importing supabase default (which is the created client)
 import supabaseMock from '../database.js';
@@ -68,65 +68,30 @@ describe('database.js', () => {
   });
 
   describe('Database helpers mapping', () => {
-    it('upsertProyecto calls supabase rpc when yield_entregado_delta exists', async () => {
-      supabaseMock.rpc.mockResolvedValue({ error: null });
-      
-      await upsertProyecto({ id: 1, yield_entregado_delta: '500' });
-      
-      expect(supabaseMock.rpc).toHaveBeenCalledWith('incrementar_yield_entregado', {
-        p_id: 1,
-        p_delta: '500'
-      });
+    it('registrarEvento envía el evento y sus efectos en una sola llamada', async () => {
+      supabaseMock.rpc.mockResolvedValue({ data: true, error: null });
+      const evento = { tx_hash: 'tx1', tipo: 'nueva_aportacion' };
+      const aportacion = { proyecto_id: 2, contribuidor: 'addr1', monto: '100' };
+
+      expect(await registrarEvento({ evento, proyecto: null, aportacion, audit: null })).toEqual({ eventoNuevo: true });
+      expect(supabaseMock.rpc.mock.calls).toEqual([['registrar_evento_indexado', {
+        p_evento: evento, p_proyecto: null, p_aportacion: aportacion, p_audit: null,
+      }]]);
     });
 
-    it('upsertProyecto calls supabase upsert normally', async () => {
-      const mockUpsert = vi.fn().mockResolvedValue({ error: null });
-      supabaseMock.from.mockReturnValue({
-        upsert: mockUpsert
-      });
-
-      const proj = { id: 1, name: 'Proyecto Test' };
-      await upsertProyecto(proj);
-
-      expect(supabaseMock.from).toHaveBeenCalledWith('proyectos');
-      expect(mockUpsert).toHaveBeenCalledWith(proj, { onConflict: 'id' });
+    it('registrarEvento devuelve eventoNuevo false si ya estaba indexado', async () => {
+      supabaseMock.rpc.mockResolvedValue({ data: false, error: null });
+      expect(await registrarEvento({ evento: { tx_hash: 'tx1' } })).toEqual({ eventoNuevo: false });
     });
 
-    it('upsertAportacion calls supabase upsert', async () => {
-      const mockUpsert = vi.fn().mockResolvedValue({ error: null });
-      supabaseMock.from.mockReturnValue({
-        upsert: mockUpsert
-      });
-
-      const aport = { proyecto_id: 2, contribuidor: 'addr1', monto: '100' };
-      await upsertAportacion(aport);
-
-      expect(supabaseMock.from).toHaveBeenCalledWith('aportaciones');
-      expect(mockUpsert).toHaveBeenCalledWith(aport, { onConflict: 'proyecto_id,contribuidor' });
-    });
-
-    it('insertEvento calls supabase upsert with count:exact and returns eventoNuevo', async () => {
-      const mockUpsert = vi.fn().mockResolvedValue({ count: 1, error: null });
-      supabaseMock.from.mockReturnValue({
-        upsert: mockUpsert
-      });
-
-      const ev = { tx_hash: 'tx1', tipo: 'cambio_estado' };
-      const res = await insertEvento(ev);
-
-      expect(supabaseMock.from).toHaveBeenCalledWith('eventos');
-      expect(mockUpsert).toHaveBeenCalledWith(ev, { onConflict: 'tx_hash', ignoreDuplicates: true, count: 'exact' });
-      expect(res).toEqual({ eventoNuevo: true });
-    });
-
-    it('insertEvento returns eventoNuevo false when count is 0 (duplicate)', async () => {
-      const mockUpsert = vi.fn().mockResolvedValue({ count: 0, error: null });
-      supabaseMock.from.mockReturnValue({
-        upsert: mockUpsert
-      });
-
-      const res = await insertEvento({ tx_hash: 'tx_dup', tipo: 'cambio_estado' });
-      expect(res).toEqual({ eventoNuevo: false });
+    it('rolDeClaveSupabase distingue la clave anon de la service_role', () => {
+      const jwt = role => `x.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.x`;
+      expect(rolDeClaveSupabase(jwt('anon'))).toBe('anon');
+      expect(rolDeClaveSupabase(jwt('service_role'))).toBe('service_role');
+      expect(rolDeClaveSupabase('sb_publishable_abc')).toBe('anon');
+      expect(rolDeClaveSupabase('sb_secret_abc')).toBe('service_role');
+      expect(rolDeClaveSupabase('otra')).toBeNull();
+      expect(rolDeClaveSupabase(undefined)).toBeNull();
     });
 
     it('getLastIndexedLedger returns ledger from database response', async () => {

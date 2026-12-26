@@ -6,7 +6,7 @@
  *   rate_limit_buckets          rows expired for more than 1 day (grace period)
  *   rate_limit_sse_connections  rows with expires_at < now() (live slots heartbeat)
  *   rate_limit_blocked_events   rows older than 30 days (stores IP + user agent)
- *   faucet_rate_limit           dropped by migration 20261221_rate_limit_retention.sql
+ *   faucet_rate_limit           dropped by migration 20261221000400_rate_limit_retention.sql
  *
  * Scheduling: the indexer process (index.js) starts an in-process scheduler that
  * runs this cleanup every RATE_LIMIT_CLEANUP_INTERVAL_MS (default 6h, first run at
@@ -45,9 +45,14 @@ export const DEFAULTS = Object.freeze({
   intervalMs: 6 * 60 * 60 * 1000,
 });
 
-function positiveInt(raw, fallback) {
+// Límite de filas por lote que aplica cleanup_rate_limit_data.
+const MAX_BATCH_SIZE = 10_000;
+// setInterval convierte cualquier valor mayor en 1 ms.
+const MAX_INTERVAL_MS = 2 ** 31 - 1;
+
+function positiveInt(raw, fallback, max = Number.MAX_SAFE_INTEGER) {
   const parsed = Number.parseInt(raw ?? '', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, max) : fallback;
 }
 
 /**
@@ -66,6 +71,7 @@ export function parseCleanupArgs(argv = process.argv, env = process.env) {
     batchSize: positiveInt(
       argValue('--batch-size') ?? env.RATE_LIMIT_CLEANUP_BATCH_SIZE,
       DEFAULTS.batchSize,
+      MAX_BATCH_SIZE,
     ),
     maxBatches: positiveInt(
       argValue('--max-batches') ?? env.RATE_LIMIT_CLEANUP_MAX_BATCHES,
@@ -82,6 +88,7 @@ export function parseCleanupArgs(argv = process.argv, env = process.env) {
     intervalMs: positiveInt(
       env.RATE_LIMIT_CLEANUP_INTERVAL_MS,
       DEFAULTS.intervalMs,
+      MAX_INTERVAL_MS,
     ),
   };
 }
@@ -139,8 +146,9 @@ export async function cleanupRateLimitData({
       totals.blocked += deleted.blocked;
       batches += 1;
 
-      done = row?.done === true
-        || (deleted.buckets < batchSize && deleted.sse < batchSize && deleted.blocked < batchSize);
+      // `done` lo calcula la función SQL con el lote que realmente aplicó.
+      done = row?.done
+        ?? (deleted.buckets < batchSize && deleted.sse < batchSize && deleted.blocked < batchSize);
     }
 
     if (!done) {

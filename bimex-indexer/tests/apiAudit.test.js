@@ -8,7 +8,7 @@ process.env.TOKEN_MXNE = 'CA7QYNF7SOWQ3GLR2BGMZEHXR2YW6GKQJ6LMBSEPAMQ';
 process.env.FAUCET_SECRET = 'SCZANGBA5IOZSBA4K5NKMQ6MBWCQELZUYFQ3HMVH7VLEP6HWLDM3NAR';
 process.env.API_PORT = '3011';
 
-// Mock @supabase/supabase-js to prevent realtime-js native WebSocket error in Node 20 CI
+// Mock @supabase/supabase-js: these tests must not reach a real database
 vi.mock('@supabase/supabase-js', () => {
   const mockSupabase = {
     from: vi.fn().mockReturnThis(),

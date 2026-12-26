@@ -1,12 +1,26 @@
 # Runbook: Branch protection en `main` (#336)
 
-`main` despliega automáticamente a producción vía Vercel. Esta regla garantiza que
+`main` despliega automáticamente a producción vía Vercel. Esta regla busca que
 ningún cambio llegue a producción sin CI en verde y sin revisión de los CODEOWNERS.
+
+> **Mientras nadie ejecute el script, los checks de CI no son obligatorios.** Lo que hoy
+> protege `main` es el ruleset descrito abajo, que no exige ninguno.
 
 > **Estado:** la regla se define en este documento y se aplica con
 > `scripts/configurar-branch-protection.sh`. Aplicarla requiere una cuenta con
 > permisos de **admin** en el repo (no se puede hacer vía PR); el script es
 > idempotente, así que re-ejecutarlo tras cambios en los workflows actualiza la regla.
+
+## Relación con el ruleset `Protect main`
+
+`main` ya tiene un ruleset activo (**Settings → Rules → Rulesets**). A diciembre de 2026
+exige PR con 1 aprobación, hilos resueltos e historial lineal, y bloquea el borrado y el
+force push. No exige checks de CI ni revisión de CODEOWNERS, y el rol admin puede saltárselo.
+
+Este script crea además una *branch protection* clásica. GitHub aplica ambas y gana la
+opción más estricta de cada ajuste. Por eso `required_linear_history: false` en el script
+no desactiva el historial lineal del ruleset. Para ver las dos:
+`bash scripts/configurar-branch-protection.sh --show`.
 
 ## Checks requeridos
 
@@ -31,8 +45,8 @@ esas rutas deja el check en estado *Expected* y bloquea el merge para siempre.
 - `Rust SAST` (`Clippy security lints`, filtrado por `bimex/**`) y `Lighthouse CI`
   **no** se marcan como requeridos por ese motivo (Lighthouse además tiene umbrales
   de performance que fluctúan entre runners).
-- `Gitleaks` sí dispara en todos los PRs; se recomienda agregarlo con
-  `EXTRA_CHECKS="Gitleaks"` (opcional; no estaba en el alcance original de #336).
+- `Gitleaks` y `Esquema Supabase` también corren en todos los PRs; se recomienda agregarlos
+  con `EXTRA_CHECKS="Gitleaks,Esquema Supabase"` (no estaban en el alcance original de #336).
 
 ## Ajustes de la regla
 
@@ -138,6 +152,9 @@ CODEOWNER antes de habilitar **Merge**.
   idénticos (incluido el guion `–` de `Playwright E2E – Chromium`).
 - El workflow tiene filtro `paths:` y el PR no toca esas rutas. Quita el filtro en
   `pull_request` o saca ese check de los requeridos.
+
+- El PR viene de un fork y sus workflows esperan aprobación. Un mantenedor debe pulsar
+  **Approve and run workflows** en el PR, después de revisar los cambios.
 
 ### Renombré un job y ahora todos los PRs están bloqueados
 

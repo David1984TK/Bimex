@@ -1,58 +1,98 @@
 -- verify_rls.sql
--- ⚠️  EJECUTAR SOLO EN ENTORNO DE PRUEBA.
--- En producción, el INSERT de prueba queda registrado permanentemente
--- en el audit log (no se puede borrar por las RLS).
--- Para testear en producción usar el rol 'postgres' en una DB de staging.
+-- Verifica que los roles públicos de la API (anon, authenticated) no puedan
+-- escribir los datos del indexer ni leer las tablas internas. El frontend lleva
+-- la clave anon en su bundle, así que cualquier visitante tiene esos permisos.
 --
--- Run this script to verify that the Audit Log table correctly enforces immutability via Row Level Security (RLS).
+-- Falla con error si algo no se cumple. Todo corre en una transacción que se
+-- revierte, así que no deja filas. Ejecutar con un rol que pueda usar SET ROLE:
+--   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f bimex-indexer/verify_rls.sql
 
--- 1. Insert a test record (Should succeed because INSERT is allowed)
-INSERT INTO audit_log (action, actor_address, target, block_time) 
-VALUES ('test_action', 'G_TEST_ACTOR', 'test_target', now());
+begin;
 
--- 2. Try to update the record (Should FAIL / Return 0 rows updated)
-UPDATE audit_log SET action = 'tampered_action' WHERE action = 'test_action';
+insert into proyectos (id, nombre, estado) values (990101, 'verify_rls', 'EtapaInicial');
+insert into audit_log (action, actor_address, target, block_time)
+values ('verify_rls', 'G_TEST', 'proyecto_990101', now());
 
--- 3. Try to delete the record (Should FAIL / Return 0 rows deleted)
-DELETE FROM audit_log WHERE action = 'test_action';
+do $$
+declare
+  rol text;
+  t text;
+  n bigint;
+begin
+  -- 1. Escrituras: se comprueban permisos y políticas por separado, porque una
+  --    política permisiva puede quedar oculta detrás de un permiso faltante.
+  foreach rol in array array['anon', 'authenticated'] loop
+    foreach t in array array[
+      'proyectos', 'aportaciones', 'eventos', 'proyecto_evidencia', 'audit_log', 'indexer_state',
+      'rate_limit_buckets', 'rate_limit_blocked_events', 'rate_limit_sse_connections',
+      'project_events', 'reportes_mensuales', 'yield_snapshots'
+    ] loop
+      if not (select relrowsecurity from pg_class where oid = t::regclass) then
+        raise exception 'RLS desactivado en %', t;
+      end if;
+      if has_table_privilege(rol, t, 'INSERT') or has_table_privilege(rol, t, 'UPDATE')
+         or has_table_privilege(rol, t, 'DELETE') then
+        raise exception '% puede escribir en %', rol, t;
+      end if;
+      if exists (
+        select 1 from pg_policies
+        where schemaname = 'public' and tablename = t and cmd <> 'SELECT'
+          and (roles && array[rol, 'public']::name[])
+      ) then
+        raise exception 'Una política de % permite escribir a %', t, rol;
+      end if;
+    end loop;
 
--- 4. Select to verify the record is unchanged
-SELECT * FROM audit_log WHERE action = 'test_action';
+    -- 2. Las tablas internas tampoco se pueden leer.
+    foreach t in array array[
+      'indexer_state', 'rate_limit_buckets', 'rate_limit_blocked_events',
+      'rate_limit_sse_connections', 'project_events', 'reportes_mensuales', 'yield_snapshots'
+    ] loop
+      if has_table_privilege(rol, t, 'SELECT') then
+        raise exception '% puede leer %', rol, t;
+      end if;
+    end loop;
 
--- 5. Try to INSERT as the public API roles (anon / authenticated).
---    Should FAIL: only the indexer's service_role may write (see #301).
---    The frontend ships the anon key in its JS bundle, so a permissive insert
---    policy would let any visitor forge "admin approved project X" entries.
-SET ROLE anon;
-DO $$
-BEGIN
-  INSERT INTO audit_log (action, actor_address, target, block_time)
-  VALUES ('forged_by_anon', 'G_ATTACKER', 'victim_project', now());
-  RAISE EXCEPTION 'SECURITY REGRESSION: anon was able to insert into audit_log';
-EXCEPTION
-  WHEN insufficient_privilege THEN
-    RAISE NOTICE 'OK: anon insert into audit_log correctly rejected (%).', SQLERRM;
-END $$;
-RESET ROLE;
+    -- 3. Los datos públicos sí se leen: el frontend depende de ello.
+    execute format('set local role %I', rol);
+    select count(*) into n from proyectos where id = 990101;
+    if n <> 1 then raise exception '% no puede leer proyectos', rol; end if;
+    select count(*) into n from audit_log where action = 'verify_rls';
+    if n <> 1 then raise exception '% no puede leer audit_log', rol; end if;
+    perform 1 from aportaciones limit 1;
+    perform 1 from proyecto_evidencia limit 1;
 
--- Confirm the forged row never landed.
-SELECT count(*) AS forged_rows FROM audit_log WHERE action = 'forged_by_anon';
+    -- 4. Un intento real de escritura y de llamar a la función del indexer.
+    begin
+      update proyectos set nombre = 'alterado' where id = 990101;
+      raise exception '% pudo modificar proyectos', rol;
+    exception when insufficient_privilege then null;
+    end;
+    begin
+      perform registrar_evento_indexado('{"tipo":"x","contract_id":"x","tx_hash":"verify_rls"}'::jsonb);
+      raise exception '% pudo ejecutar registrar_evento_indexado', rol;
+    exception when insufficient_privilege then null;
+    end;
+    reset role;
+  end loop;
 
--- ─────────────────────────────────────────────────────────────────────────────
--- Correct policy (as defined in supabase/migrations/20260101000000_baseline.sql):
---
---   alter table audit_log enable row level security;
---   create policy "Allow public read" on audit_log for select using (true);
---   create policy "Only service role can insert" on audit_log
---     for insert to service_role with check (true);
---   revoke insert, update, delete on audit_log from anon, authenticated;
---   -- no update/delete policies => update/delete denied for every non-superuser role
---
--- Expected behavior:
---   * SELECT  — succeeds for anon/authenticated/service_role (public transparency).
---   * INSERT  — succeeds only for service_role (the indexer); anon/authenticated denied.
---   * UPDATE  — 0 rows for every non-superuser role (no policy).
---   * DELETE  — 0 rows for every non-superuser role (no policy).
---
--- If executed as a superuser (postgres), RLS is bypassed. Test as anon /
--- authenticated / service_role to see the real behavior.
+  -- 5. El indexer (service_role) sí puede registrar eventos.
+  set local role service_role;
+  if not registrar_evento_indexado('{"tipo":"x","contract_id":"x","tx_hash":"verify_rls"}'::jsonb) then
+    raise exception 'service_role no pudo registrar un evento';
+  end if;
+  reset role;
+
+  -- 6. audit_log es inmutable: no tiene políticas de UPDATE ni DELETE.
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'audit_log' and cmd in ('UPDATE', 'DELETE', 'ALL')
+  ) then
+    raise exception 'audit_log tiene una política que permite modificar o borrar';
+  end if;
+
+  raise notice 'OK: RLS verificado';
+end
+$$;
+
+rollback;
