@@ -284,7 +284,20 @@
     "colCierre": "Cierre",
     "descargarCSV": "Descargar CSV",
     "notificationsTitle": "Notificaciones por email",
-    "notificationsDesc": "Recibe alertas cuando tu proyecto sea aprobado, financiado o tenga yield disponible."
+    "notificationsDesc": "Recibe alertas cuando tu proyecto sea aprobado, financiado o tenga yield disponible.",
+    "notificationsEmail": "Correo electrónico",
+    "notificationsSave": "Guardar",
+    "notificationsSaveOff": "Guardar y dejar de recibir correos",
+    "notificationsLoad": "Ver lo guardado",
+    "notificationsPasskey": "Las notificaciones por correo todavía no están disponibles para cuentas con passkey.",
+    "notificationsStatus": {
+      "idle": "Tu wallet te pedirá firmar un mensaje para confirmar que la cuenta es tuya. No tiene costo ni mueve fondos.",
+      "firmando": "Confirma el mensaje en tu wallet…",
+      "guardado": "Preferencias guardadas.",
+      "consultado": "Estas son tus preferencias guardadas.",
+      "sinDatos": "Esta cuenta no tiene un correo guardado.",
+      "error": "No se pudo completar. Revisa que hayas firmado con esta cuenta e intenta de nuevo."
+    }
   },
   "admin": {
     "title": "Panel de Administrador",

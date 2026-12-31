@@ -11,6 +11,13 @@ import {
   calcularYield,
   obtenerAportacionesIndexer,
 } from "../stellar/contrato";
+import { consultarPreferencias, guardarPreferencias } from "../utils/notificaciones.js";
+
+vi.mock("../utils/notificaciones.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  consultarPreferencias: vi.fn(),
+  guardarPreferencias: vi.fn(),
+}));
 
 vi.mock("../stellar/contrato", () => ({
   obtenerTodosLosProyectos: vi.fn(),
@@ -199,5 +206,52 @@ describe("MiCuenta — Optimización de llamadas RPC y eliminación de N+1 (#412
     expect(await screen.findByText("Proyecto 2")).toBeInTheDocument();
     expect(vi.mocked(obtenerAportacion).mock.calls.length).toBe(llamadasInicialesAport);
     expect(vi.mocked(calcularYield).mock.calls.length).toBe(llamadasInicialesYield);
+  });
+});
+
+describe("MiCuenta — notificaciones por correo", () => {
+  const DIRECCION = `G${"A".repeat(55)}`;
+
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.stubEnv("VITE_INDEXER_URL", "/api");
+    vi.mocked(obtenerTodosLosProyectos).mockResolvedValue([]);
+    vi.mocked(obtenerAportacionesIndexer).mockResolvedValue([]);
+  });
+  afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
+
+  it("no pide firmar ni muestra el correo hasta que la persona lo solicita", async () => {
+    vi.mocked(consultarPreferencias).mockResolvedValue({ email: "ana@example.com", activas: true });
+    renderMiCuenta({ direccion: DIRECCION });
+    const correo = await screen.findByLabelText(i18n.t("cuenta.notificationsEmail"));
+    expect(correo).toHaveValue("");
+    expect(consultarPreferencias).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: i18n.t("cuenta.notificationsLoad") }));
+    await waitFor(() => expect(correo).toHaveValue("ana@example.com"));
+  });
+
+  it("permite darse de baja", async () => {
+    vi.mocked(guardarPreferencias).mockResolvedValue({ exito: true });
+    renderMiCuenta({ direccion: DIRECCION });
+    await userEvent.click(await screen.findByRole("switch"));
+    await userEvent.click(screen.getByRole("button", { name: i18n.t("cuenta.notificationsSaveOff") }));
+    expect(guardarPreferencias).toHaveBeenCalledWith({ direccion: DIRECCION, email: "", activas: false });
+    expect(await screen.findByText(i18n.t("cuenta.notificationsStatus.guardado"))).toBeInTheDocument();
+  });
+
+  it("avisa si no se pudo guardar", async () => {
+    vi.mocked(guardarPreferencias).mockRejectedValue(new Error("rechazada"));
+    renderMiCuenta({ direccion: DIRECCION });
+    await userEvent.type(await screen.findByLabelText(i18n.t("cuenta.notificationsEmail")), "ana@example.com");
+    await userEvent.click(screen.getByRole("button", { name: i18n.t("cuenta.notificationsSave") }));
+    expect(await screen.findByText(i18n.t("cuenta.notificationsStatus.error"))).toBeInTheDocument();
+  });
+
+  it("explica que las cuentas con passkey aún no pueden usarlas", async () => {
+    renderMiCuenta({ direccion: `C${"A".repeat(55)}` });
+    expect(await screen.findByText(i18n.t("cuenta.notificationsPasskey"))).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 });

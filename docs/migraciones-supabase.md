@@ -104,6 +104,8 @@ Verificación reproducible:
    `registrar_evento_indexado`. Si se despliega antes, no pierde eventos (reintenta hasta que existan), pero fallan los
    endpoints que leen `total_recaudado`.
    El indexer anterior sigue funcionando con las migraciones aplicadas.
+   Excepción: con `20261222000200_rls_user_notifications.sql`, el panel de notificaciones de Mi Cuenta deja de
+   funcionar hasta que estén desplegados el indexer (`POST /notificaciones`) y el frontend nuevos.
 5. Ejecuta `bimex-indexer/verify_rls.sql`: falla si un rol público puede escribir o leer lo que no debe.
 
 ### Montos anteriores

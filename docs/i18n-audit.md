@@ -24,7 +24,7 @@ A continuación se detalla la lista de componentes que contenían textos sin tra
 | **`src/components/Recompensas.jsx`** | - Nombres de niveles (`Semilla`, `Brote`, `Árbol`, `Selva`)<br>- Nombres y descripciones de las 8 insignias/recompensas | `recompensas.tiers.*`<br>`recompensas.items.*` | **Migrado** |
 | **`src/components/Changelog.jsx`** | - Título, subtítulo, etiqueta "Próximamente"<br>- Nombres de secciones (Agregado, Mejorado, Corregido, etc.)<br>- Lista completa de notas de versiones 1.0.0, 2.0.0, 2.1.0 y próximas | `changelog.title`<br>`changelog.subtitle`<br>`changelog.upcoming`<br>`changelog.sections.*`<br>`changelog.releases` | **Migrado** |
 | **`src/components/CrearProyecto.jsx`** | - Atributo `aria-label="Eliminar archivo"`<br>- Texto "Ganarías como inversor"<br>- Inicialización de categoría por defecto | `crear.removeFileAria`<br>`crear.investorYieldLabel`<br>Uso dinámico de `crear.categories` | **Migrado** |
-| **`src/components/MiCuenta.jsx`** | - Título y descripción de "Notificaciones por email"<br>- `aria-label` del campo de suscripción<br>- Placeholder genérico de correo | `cuenta.notificationsTitle`<br>`cuenta.notificationsDesc` | **Migrado** |
+| **`src/components/MiCuenta.jsx`** | - Título y descripción de "Notificaciones por email"<br>- `aria-label` del campo de suscripción<br>- Placeholder genérico de correo | `cuenta.notifications*` | **Migrado** |
 | **`src/components/AdminPanel.jsx`** | - Atributo `aria-label="Cargando proyectos"` en spinner | `admin.loadingProjectsAria` | **Migrado** |
 
 ---
@@ -39,6 +39,8 @@ Los siguientes archivos fueron excluidos intencionalmente de la traducción medi
    - *Razón*: Módulo auxiliar de `socialPreview.js` que inyecta etiquetas Open Graph / Twitter estáticas en el HTML. Mismo entorno de ejecución no-cliente.
 3. **`src/stellar/contrato.js`**:
    - *Razón*: Capa de transporte de bajo nivel que interactúa directamente con Soroban SDK y Freighter. Los mensajes de error técnicos lanzados (`throw new Error(...)`) son interceptados por `src/utils/errores.js` (`parsearError`), el cual sí traduce el mensaje para el usuario mediante `i18n.t("errores.*")`.
+4. **`src/utils/notificaciones.js`**:
+   - *Razón*: Los textos en español son el mensaje que firma la wallet. El indexer lo reconstruye para verificar la firma, así que no puede variar con el idioma.
 
 ---
 

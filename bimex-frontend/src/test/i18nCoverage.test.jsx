@@ -13,7 +13,8 @@ describe("i18n coverage audit guard (#353)", () => {
     expect(WHITELIST.map(w => w.file)).toEqual([
       "src/utils/socialPreview.js",
       "src/utils/metaTags.js",
-      "src/stellar/contrato.js"
+      "src/stellar/contrato.js",
+      "src/utils/notificaciones.js",
     ]);
   });
 });
